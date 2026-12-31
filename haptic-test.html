@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Haptic test</title>
+<style>
+body{margin:0;padding:16px;background:#000;color:#fff;font:600 22px/1.3 -apple-system,system-ui,sans-serif}
+h1{font-size:28px;margin:0 0 12px}
+.b{display:grid;place-items:center;position:relative;width:100%;height:96px;margin:0 0 14px;border:0;border-radius:18px;background:#fff;color:#000;font:800 26px -apple-system,system-ui,sans-serif;overflow:hidden}
+.b input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:.01}
+#off{position:fixed;left:0;bottom:0;opacity:.01;pointer-events:none}
+</style></head><body>
+<h1>Haptic test</h1>
+<!-- 1: the plain iPhone switch, as a control -->
+<label class="b" style="grid-template-columns:1fr auto;padding:0 20px">Aik<input type="checkbox" switch style="position:static;width:auto;height:auto;opacity:1"></label>
+<!-- 2: script flips a rendered switch -->
+<button class="b" id="two" type="button">Do</button>
+<!-- 3: an invisible switch, announced as a button, takes the tap itself -->
+<div class="b"><span aria-hidden="true">Teen</span><input type="checkbox" switch role="button" aria-label="Teen"></div>
+<!-- 4: the switch sits inside a real button -->
+<button class="b" type="button">Chaar<input type="checkbox" switch aria-hidden="true" tabindex="-1"></button>
+<label id="off" aria-hidden="true"><input type="checkbox" switch tabindex="-1"></label>
+<p id="ver"></p>
+<script>
+document.getElementById("two").onclick=()=>document.getElementById("off").click();
+const u=navigator.userAgent;
+document.getElementById("ver").textContent="Safari version: "+((u.match(/Version\/([\d.]+)/)||[])[1]||"Safari nahi hai, yeh link Safari mein kholein");
+</script></body></html>
