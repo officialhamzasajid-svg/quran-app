@@ -9,7 +9,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.png">
 <link rel="apple-touch-icon" href="icon.png">
-<link rel="stylesheet" href="style.css?v=6">
+<link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
 <h1 class="vh">Quran Tilawat</h1>
@@ -25,7 +25,7 @@
   Search
 </button>
 <div id="options">
-  <button type="button" id="openSpeed"></button>
+  <button type="button" id="openSpeed"><span id="speedText"></span></button>
   <button type="button" id="openQari">Qari</button>
 </div>
 
@@ -52,7 +52,7 @@
 
 <dialog id="qariMenu" aria-labelledby="qariHead">
   <div class="top"><h2 id="qariHead" tabindex="-1">Qari chunein</h2><button type="button" class="close">Band karein</button></div>
-  <button type="button" id="save"></button>
+  <button type="button" id="save"><span id="saveText"></span></button>
   <p id="saveMsg" role="status" aria-live="polite"></p>
   <ul id="qariList"></ul>
 </dialog>
@@ -74,8 +74,8 @@
   <ul id="resultList"></ul>
 </dialog>
 
-<script src="data.js?v=6"></script>
-<script src="search.js?v=6"></script>
-<script src="app.js?v=6"></script>
+<script src="data.js?v=7"></script>
+<script src="search.js?v=7"></script>
+<script src="app.js?v=7"></script>
 </body>
 </html>

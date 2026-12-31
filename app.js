@@ -155,7 +155,7 @@ const choice=(v,label,on)=>`<li><button type="button" data-v="${v}" aria-pressed
 function drawChoices(){
   $("qariList").innerHTML=QARIS.map(q=>choice(q[0],q[1],q[0]===qari)).join("");
   $("speedList").innerHTML=SPEEDS.map(x=>choice(x,x+"x",x===speed)).join("");
-  $("openSpeed").textContent=`Speed ${speed}x`;
+  $("speedText").textContent=`Speed ${speed}x`;
 }
 // Loading a new verse resets the rate to the default, so both are set.
 function applySpeed(){audio.defaultPlaybackRate=audio.playbackRate=speed}
@@ -165,12 +165,12 @@ $("qariList").onclick=e=>{
     if(saving)stopSave();
     qari=b.dataset.v;store.set("quran.qari",qari);if(sliced())bism=false;load();if(wanted)start();showSave();
   }
-  closeAll();drawChoices();$("openQari").focus();resume();
+  closeAll();setTimeout(drawChoices);$("openQari").focus();resume();
 };
 $("speedList").onclick=e=>{
   const b=e.target.closest("button[data-v]");if(!b)return;
   speed=+b.dataset.v;store.set("quran.speed",speed);applySpeed();
-  closeAll();drawChoices();$("openSpeed").focus();
+  closeAll();setTimeout(drawChoices);$("openSpeed").focus();
 };
 const item=(s,a,label,ar)=>`<li><button type="button" data-s="${s}" data-a="${a}"><span>${label}</span>${ar?`<span class="ar" lang="ar" dir="rtl" aria-hidden="true">${esc(ar)}</span>`:""}</button></li>`;
 function drawLists(){
@@ -270,7 +270,7 @@ const setAuto=(q,on)=>store.set("quran.save",{...auto(),[q]:on});
 function showSave(){
   const n=countKept(),pc=Math.floor(n/TOTAL*100);
   const t=n>=TOTAL?"Poora Quran phone mein mehfooz hai":saving?`Download ${pc} percent. Rokne ke liye dabayein`:n?`Download jari rakhein, ${pc} percent ho gaya`:`Poora Quran download karein, ${QARIS.find(q=>q[0]===qari)[2]} MB`;
-  if($("save").textContent!==t)$("save").textContent=t;
+  if($("saveText").textContent!==t)$("saveText").textContent=t;
 }
 const awake=async()=>{try{if(saving&&!document.hidden)lock=await navigator.wakeLock?.request("screen")}catch{}};
 function stopSave(){saving=false;run++;lock?.release?.().catch(()=>{});lock=null;showSave()}
@@ -316,15 +316,24 @@ dbReady.then(()=>{showSave();resume()}).catch(()=>{});
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
 
 /* ---- haptics ---- */
-// Safari has no vibration API, but an iPhone taps when a switch control flips. A hidden switch
-// outside the page body does that without VoiceOver or the keyboard ever meeting it.
-const tick=document.createElement("label");
-tick.style.display="none";tick.innerHTML='<input type="checkbox" switch>';
-document.head.append(tick);
+// Safari has no vibration API, but an iPhone taps when a finger flips a switch control. So every
+// button carries an invisible switch over its face. Flipping one from script gives no tap.
+function addTaps(){
+  for(const b of document.querySelectorAll("button:not(:has(>.tap))")){
+    const t=document.createElement("input");
+    t.type="checkbox";t.setAttribute("switch","");t.className="tap";t.tabIndex=-1;t.setAttribute("aria-hidden","true");
+    b.append(t);
+  }
+}
+new MutationObserver(addTaps).observe(document.body,{childList:true,subtree:true});   // labels and lists get redrawn
+addTaps();
+document.addEventListener("focusin",e=>{if(e.target.className==="tap")e.target.parentElement.focus({preventScroll:true})});
 document.addEventListener("click",e=>{
-  if(!e.target.closest?.("button"))return;
-  try{navigator.vibrate?navigator.vibrate(15):tick.click()}catch{}
-},true);
+  const b=e.target.closest?.("button");if(!b)return;
+  navigator.vibrate?.(15);
+  // The switch takes the tap, so the browser no longer submits the form for us.
+  if(e.target!==b&&e.target.className==="tap"&&b.type==="submit")b.form.requestSubmit();
+});
 
 applySpeed();drawLists();drawChoices();show();showSave();
 }
