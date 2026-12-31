@@ -117,7 +117,7 @@ function toggle(){
   if(rec||!audio.getAttribute("src")||audio.error)load();
   start();
 }
-audio.addEventListener("playing",()=>rec||audio.loop||ahead());
+audio.addEventListener("playing",()=>rec||audio.loop||scrub||ahead());
 audio.addEventListener("ended",()=>{
   if(rec||audio.loop||!wanted)return;
   if(bism)return jump(s,a,false);
@@ -145,8 +145,55 @@ function show(){
 if("mediaSession" in navigator)for(const [k,f] of [["play",()=>wanted||toggle()],["pause",()=>wanted&&toggle()],["nexttrack",()=>step(1)],["previoustrack",()=>step(-1)]])try{navigator.mediaSession.setActionHandler(k,f)}catch{}
 
 $("play").onclick=toggle;
+
+/* ---- hold Next or Previous to move inside the verse ---- */
+// Like the cue button on a CD player: short pieces are heard while the place moves about five
+// times faster than the clock, in either direction. It never leaves the verse backwards.
+let scrub=null,heldAt=0;
+function hold(dir){
+  if(rec)rec.cancel();
+  const was=wanted;
+  if(!was){if(!audio.getAttribute("src")||audio.error)load();start()}
+  scrub={dir,was,from:null,t0:0,timer:setInterval(move,300)};
+  if(!audio.src.startsWith("blob:")&&!audio.loop)whole();
+}
+// A verse still streaming may not allow moving about in it, so swap in a complete copy.
+async function whole(){
+  const turn=turns,u=current(),mine=scrub;mine.wait=true;
+  try{
+    const b=await getVerse(u);if(turn!==turns)return;
+    const at=audio.currentTime,v=URL.createObjectURL(b);
+    cache.set(u,{stop:new AbortController(),blob:v});audio.src=v;
+    audio.addEventListener("loadedmetadata",()=>{if(turn===turns)audio.currentTime=at;mine.wait=false},{once:true});
+    if(wanted)start();
+  }catch{mine.wait=false}
+}
+function move(){
+  const d=audio.duration;if(scrub.wait||audio.loop||!isFinite(d)||!d||audio.readyState<1)return;   // still loading
+  if(scrub.from===null){scrub.from=audio.currentTime;scrub.t0=performance.now()}
+  const to=scrub.from+scrub.dir*(4+speed)*(performance.now()-scrub.t0)/1000;
+  if(to>=d-.4){                       // the end: let the next verse begin and stop moving
+    clearInterval(scrub.timer);audio.currentTime=Math.max(0,d-.15);return;
+  }
+  audio.currentTime=Math.max(0,to);
+}
+function release(){
+  if(!scrub)return;
+  clearInterval(scrub.timer);const {was}=scrub;scrub=null;heldAt=performance.now();
+  if(!was&&wanted)toggle();else if(!audio.loop)ahead();
+}
+for(const [id,dir] of [["next",1],["prev",-1]]){
+  let wait;const b=$(id);
+  b.addEventListener("pointerdown",e=>{if(e.button)return;clearTimeout(wait);heldAt=0;wait=setTimeout(()=>hold(dir),450)});
+  for(const t of ["pointerup","pointercancel","touchend","touchcancel"])addEventListener(t,()=>{clearTimeout(wait);release()});
+  b.addEventListener("contextmenu",e=>e.preventDefault());
+  // The click that ends a hold must not also skip a verse.
+  b.addEventListener("click",e=>{clearTimeout(wait);if(scrub)release();if(heldAt&&performance.now()-heldAt<800){heldAt=0;e.stopImmediatePropagation()}},true);
+}
 $("next").onclick=()=>step(1);
 $("prev").onclick=()=>step(-1);
+addEventListener("blur",release);
+document.addEventListener("visibilitychange",release);
 
 /* ---- menu ---- */
 const SPEEDS=[1,1.2,1.5,2,2.5,3];
