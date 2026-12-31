@@ -1,24 +1,27 @@
 {
 const $=id=>document.getElementById(id);
 const store={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
-const say=t=>{$("msg").textContent="";setTimeout(()=>$("msg").textContent=t,60)};
+// A modal hides the page behind it from VoiceOver, so messages go inside an open search.
+let sayTimer;
+const say=t=>{
+  const box=$($("searchMenu").open?"searchMsg":"msg");
+  clearTimeout(sayTimer);$("msg").textContent=$("searchMsg").textContent="";
+  sayTimer=setTimeout(()=>box.textContent=t,60);
+};
 const esc=t=>t.replace(/[&<>"]/g,c=>`&#${c.charCodeAt(0)};`);
 const pad=n=>String(n).padStart(3,"0");
 const name=(s,a)=>`Surah ${NAMES[s-1]}, ayat ${a}`;
-
-const MIC="Bol kar ayat dhoondein";
 
 /* ---- place and settings ---- */
 const saved=store.get("quran.place",null);
 let s=saved?.s||1,a=saved?.a||1;
 let bism=false;              // true while the opening bismillah plays, before ayat 1
 let wanted=false;            // the listener wants sound
-let repeat=false;
 let rec=null;                // speech recognition in progress
 let qari=store.get("quran.qari",QARIS[0][0]);
 if(!QARIS.some(q=>q[0]===qari))qari=QARIS[0][0];
 let quran=null;
-const quranReady=fetch("quran.json").then(r=>{if(!r.ok)throw 0;return r.json()}).then(j=>{quran=j;drawList();return j});
+const quranReady=fetch("quran.json").then(r=>{if(!r.ok)throw 0;return r.json()}).then(j=>{quran=j;drawLists();return j});
 quranReady.catch(()=>{});
 
 /* ---- audio: one element, next verses fetched ahead ---- */
@@ -45,11 +48,11 @@ function load(){
   store.set("quran.place",{s,a});show();
 }
 function start(){
-  if(rec){rec.onend=null;rec.abort();rec=null;$("mic").textContent=MIC}
+  if(rec)rec.cancel();
   wanted=true;show();
-  audio.play().catch(e=>{if(e.name==="NotAllowedError"){wanted=false;show();say("Chalayein ka button dabayein.")}});
+  audio.play().catch(e=>{if(e.name==="NotAllowedError"){wanted=false;show();say(`${name(s,a)}. Sunne ke liye Play dabayein.`);$("play").focus()}});
 }
-function jump(ns,na,withBism=na===1&&opens(ns)){s=ns;a=na;bism=withBism;$("results").hidden=true;load();start()}
+function jump(ns,na,withBism=na===1&&opens(ns)){s=ns;a=na;bism=withBism;load();start()}
 function step(n){
   let p=[s,a];
   if(n>0&&bism){bism=false;n--;if(!n)return jump(s,a,false)}
@@ -67,7 +70,6 @@ audio.addEventListener("playing",()=>rec||ahead());
 audio.addEventListener("ended",()=>{
   if(rec||!wanted)return;
   if(bism)return jump(s,a,false);
-  if(repeat)return jump(s,a,false);
   const p=after(s,a);
   if(p)jump(...p);else{wanted=false;show();say("Quran mukammal ho gaya.")}
 });
@@ -76,13 +78,14 @@ audio.addEventListener("pause",()=>{if(!audio.ended&&wanted&&audio.readyState>2)
 audio.addEventListener("play",()=>{if(!rec&&!wanted){wanted=true;show()}});
 audio.addEventListener("error",()=>{
   if(rec||!audio.getAttribute("src"))return;
-  wanted=false;show();say("Tilawat nahi chal saki. Internet check karein, phir Chalayein dabayein.");
+  wanted=false;show();say("Tilawat nahi chal saki. Internet check karein, phir Play dabayein.");
 });
 
 function show(){
   const t=name(s,a);
   $("now").textContent=bism?`Surah ${NAMES[s-1]}, bismillah`:t;
-  $("play").textContent=wanted?"Rokein":"Chalayein";
+  $("playText").textContent=wanted?"Pause":"Play";
+  $("playIcon").setAttribute("d",wanted?"M5 4h5v16H5zM14 4h5v16h-5z":"M6 3v18l15-9z");
   if("mediaSession" in navigator){
     navigator.mediaSession.metadata=new MediaMetadata({title:t,artist:QARIS.find(q=>q[0]===qari)[1],album:"Quran Tilawat",artwork:[{src:"icon.png",sizes:"512x512",type:"image/png"}]});
     navigator.mediaSession.playbackState=wanted?"playing":"paused";
@@ -93,84 +96,96 @@ if("mediaSession" in navigator)for(const [k,f] of [["play",()=>wanted||toggle()]
 $("play").onclick=toggle;
 $("next").onclick=()=>step(1);
 $("prev").onclick=()=>step(-1);
-$("fwd5").onclick=()=>step(5);
-$("back5").onclick=()=>step(-5);
-$("repeat").onclick=e=>{repeat=!repeat;e.currentTarget.setAttribute("aria-pressed",repeat)};
-$("where").onclick=()=>{
-  let p=0;PARA_START.forEach(([x,y],i)=>{if(s>x||s===x&&a>=y)p=i+1});
-  say(`${name(s,a)}, kul ${COUNTS[s-1]} ayat. Para ${p}.`);
-};
 
 /* ---- menu ---- */
 $("qari").innerHTML=QARIS.map(q=>`<option value="${q[0]}">${q[1]}</option>`).join("");
 $("qari").value=qari;
 $("qari").onchange=e=>{qari=e.target.value;store.set("quran.qari",qari);load();if(wanted)start()};
-let mode=store.get("quran.mode","surah");
 const item=(s,a,label,ar)=>`<li><button type="button" data-s="${s}" data-a="${a}"><span>${label}</span>${ar?`<span class="ar" lang="ar" dir="rtl" aria-hidden="true">${esc(ar)}</span>`:""}</button></li>`;
-function drawList(){
-  const surah=mode!=="para";
-  $("bySurah").setAttribute("aria-pressed",surah);$("byPara").setAttribute("aria-pressed",!surah);
-  $("listHead").textContent=surah?"Tamam surtein":"Tamam paray";
-  $("list").innerHTML=surah?NAMES.map((n,i)=>item(i+1,1,`${i+1}. ${n}`,quran?.[i].n)).join(""):PARA_NAMES.map((n,i)=>item(...PARA_START[i],`Para ${i+1}. ${n}`)).join("");
+function drawLists(){
+  $("surahList").innerHTML=NAMES.map((n,i)=>item(i+1,1,`${i+1}. ${n}`,quran?.[i].n)).join("");
+  $("paraList").innerHTML=PARA_NAMES.map((n,i)=>item(...PARA_START[i],`${i+1}. ${n}`)).join("");
 }
-const setMode=m=>{mode=m;store.set("quran.mode",m);drawList()};
-$("bySurah").onclick=()=>setMode("surah");
-$("byPara").onclick=()=>setMode("para");
-function pick(e){
-  const b=e.target.closest("button[data-s]");if(!b)return;
-  jump(+b.dataset.s,+b.dataset.a);
-  $("next").focus({preventScroll:true});
-}
-$("list").onclick=pick;$("resultList").onclick=pick;
+function open(menu,focus){if(rec)rec.cancel();$(menu).showModal();$(menu).scrollTop=0;$(focus).focus()}
+function closeAll(){for(const d of document.querySelectorAll("dialog[open]"))d.close()}
+function playFrom(s,a){closeAll();$("next").focus();jump(s,a)}
+$("openSurah").onclick=()=>open("surahMenu","surahHead");
+$("openPara").onclick=()=>open("paraMenu","paraHead");
+$("openSearch").onclick=()=>{clearResults();open("searchMenu","q");$("q").select()};
+for(const b of document.querySelectorAll(".close"))b.onclick=closeAll;
+for(const id of ["surahList","paraList","resultList"])$(id).onclick=e=>{const b=e.target.closest("button[data-s]");if(b)playFrom(+b.dataset.s,+b.dataset.a)};
 
 /* ---- search ---- */
+function clearResults(){$("resultsHead").hidden=true;$("resultList").innerHTML="";$("searchMsg").textContent=""}
 async function search(text,spoken){
-  $("results").hidden=true;
+  clearResults();
   if(!text.trim())return say("Pehle kuch likhein, misaal ke taur par 2 255.");
   if(!quran){
     say("Quran ka matan khul raha hai.");
     try{await quranReady}catch{return say("Quran ka matan nahi khul saka. Internet check kar ke page dobara kholein.")}
   }
   const r=Search.find(text,quran);
-  if(r.type==="go"){say(name(r.s,r.a));jump(r.s,r.a);$("next").focus({preventScroll:true});return}
+  if(r.type==="go")return playFrom(r.s,r.a);
   if(r.type==="bad")return say(r.why);
   if(r.type==="none")return say(spoken?`Main ne suna: ${text}. Yeh ayat nahi mili. Dobara boliye, thori lambi ayat parhein.`:"Kuch nahi mila. Ayat ke zyada alfaaz likhein, ya surah aur ayat ka number.");
   const some=r.items.slice(0,60);
   $("resultsHead").textContent=`${r.items.length} jagah mili${r.items.length>60?", pehli 60 yeh hain":""}. Aik chunein`;
   $("resultList").innerHTML=some.map(x=>item(x.s,x.a,name(x.s,x.a),quran[x.s-1].v[x.a-1].slice(0,60))).join("");
-  $("results").hidden=false;$("resultsHead").focus();
+  $("resultsHead").hidden=false;
+  if(!$("searchMenu").open)$("searchMenu").showModal();
+  $("resultsHead").focus();
 }
 $("searchForm").onsubmit=e=>{e.preventDefault();search($("q").value)};
 
 /* ---- voice ---- */
+// iOS cannot hear while the page holds the speaker, so the player lets go of the sound
+// completely before listening starts, and nothing is played or spoken during it.
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-const KEYBOARD="Is ke bajaye talash ke khane mein Arabic keyboard ka mic istemal karein.";
-const SILENT="data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=";
-$("mic").onclick=()=>{
-  if(!SR)return say("Is browser mein bol kar talash karna mumkin nahi. "+KEYBOARD);
-  if(rec)return rec.stop();
-  wanted=false;audio.pause();show();
-  // Play silence inside the tap so Safari lets the recitation start by itself afterwards.
-  const r=rec=new SR();
-  audio.src=SILENT;audio.play().catch(()=>{});
-  let heard="",err="",quiet,limit;
-  r.lang="ar-SA";r.interimResults=true;r.continuous=true;r.maxAlternatives=1;
-  r.onresult=e=>{
-    heard=[...e.results].map(x=>x[0].transcript).join(" ");
-    clearTimeout(quiet);quiet=setTimeout(()=>r.stop(),1800);
-  };
-  r.onerror=e=>err=e.error;
-  r.onend=()=>{
-    clearTimeout(quiet);clearTimeout(limit);rec=null;$("mic").textContent=MIC;
-    wanted=false;audio.pause();audio.removeAttribute("src");show();
-    if(heard.trim()){$("q").value=heard.trim();return search(heard,true)}
-    say(err==="not-allowed"||err==="service-not-allowed"?"Mic ki ijazat nahi mili. "+KEYBOARD
+const KEYBOARD="Is ke bajaye Search khol kar Arabic keyboard ka mic istemal karein.";
+const session=t=>{try{if(navigator.audioSession)navigator.audioSession.type=t}catch{}};
+session("playback");
+function listen(){
+  if(!SR)return say("Is browser mein mic se talash mumkin nahi. App ko Safari mein kholein. "+KEYBOARD);
+  wanted=false;audio.pause();audio.removeAttribute("src");audio.load();show();
+  session("play-and-record");
+  $("msg").textContent="";$("mic").classList.add("on");
+  const began=Date.now();
+  let r,kept="",heard="",err="",sound=false,done=false,quiet;
+  const finish=()=>{done=true;clearTimeout(quiet);clearTimeout(limit);rec=null;$("mic").classList.remove("on");session("playback")};
+  const end=()=>{
+    if(done)return;finish();
+    const t=heard.trim();
+    if(t){$("q").value=t;return setTimeout(()=>search(t,true),250)}
+    say(err==="not-allowed"?"Mic ki ijazat nahi mili. Safari ki settings mein is site ko Microphone ki ijazat dein."
+      :err==="service-not-allowed"?"iPhone ki awaaz pehchanne wali service band hai. Settings, General, Keyboard mein Enable Dictation chalu karein, aur app ko Safari mein kholein."
       :err==="network"?"Internet ki wajah se awaaz nahi pehchani gayi. Dobara koshish karein."
-      :err==="audio-capture"?"Mic nahi mila. "+KEYBOARD:"Kuch sunai nahi diya. Dobara button daba kar ayat parhein.");
+      :err==="audio-capture"?"Mic nahi khul saka. Dobara koshish karein."
+      :sound?"Awaaz aayi, magar alfaaz samajh nahi aaye. Dobara thori lambi ayat parhein."
+      :"Mic tak awaaz nahi pahunchi. Dobara koshish karein. "+KEYBOARD);
   };
-  try{r.start();$("mic").textContent="Sun raha hoon, rokne ke liye dabayein";limit=setTimeout(()=>r.stop(),20000)}
-  catch{rec=null;say("Mic shuru nahi ho saka. "+KEYBOARD)}
-};
+  const limit=setTimeout(()=>{r.stop();setTimeout(end,1500)},20000);
+  const stop=()=>{try{r.stop()}catch{}setTimeout(end,1200)};
+  function begin(){
+    r=new SR();r.lang="ar-SA";r.interimResults=true;r.continuous=true;
+    r.onsoundstart=r.onspeechstart=()=>sound=true;
+    r.onresult=e=>{
+      sound=true;heard=(kept+" "+[...e.results].map(x=>x[0].transcript).join(" ")).trim();
+      clearTimeout(quiet);quiet=setTimeout(stop,1800);
+    };
+    r.onerror=e=>err=e.error;
+    r.onend=()=>{
+      if(done)return;
+      // Safari often gives up early; keep listening until something is heard.
+      const retry=!heard&&["","no-speech","aborted"].includes(err)&&Date.now()-began<12000&&!r.stopped;
+      if(!retry)return end();
+      err="";setTimeout(()=>{if(!done)try{begin()}catch{end()}},300);
+    };
+    r.start();
+  }
+  rec={stop(){r.stopped=true;stop()},cancel(){finish();r.onend=null;try{r.abort()}catch{}}};
+  try{begin()}catch{finish();say("Mic shuru nahi ho saka. "+KEYBOARD)}
+}
+$("mic").onclick=()=>rec?rec.stop():listen();
 
-drawList();show();
+drawLists();show();
 }
