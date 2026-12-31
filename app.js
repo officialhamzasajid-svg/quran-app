@@ -125,7 +125,7 @@ audio.addEventListener("ended",()=>{
   if(p)jump(...p);else{wanted=false;show();say("Quran mukammal ho gaya.")}
 });
 // A call or another app can stop the sound; keep the button honest.
-audio.addEventListener("pause",()=>{if(!audio.ended&&wanted&&audio.readyState>2){wanted=false;show()}});
+audio.addEventListener("pause",()=>{if(!scrub&&!audio.ended&&wanted&&audio.readyState>2){wanted=false;show()}});
 audio.addEventListener("play",()=>{if(!rec&&!wanted){wanted=true;show()}});
 audio.addEventListener("error",()=>{
   if(rec||!audio.getAttribute("src"))return;
@@ -154,7 +154,7 @@ function hold(dir){
   if(rec)rec.cancel();
   const was=wanted;
   if(!was){if(!audio.getAttribute("src")||audio.error)load();start()}
-  scrub={dir,was,from:null,t0:0,timer:setInterval(move,300)};
+  scrub={dir,was,from:null,t0:0,landed:0,timer:setInterval(move,60)};
   if(!audio.src.startsWith("blob:")&&!audio.loop)whole();
 }
 // A verse still streaming may not allow moving about in it, so swap in a complete copy.
@@ -169,31 +169,41 @@ async function whole(){
   }catch{mine.wait=false}
 }
 function move(){
-  const d=audio.duration;if(scrub.wait||audio.loop||!isFinite(d)||!d||audio.readyState<1)return;   // still loading
+  const d=audio.duration;if(scrub.wait||audio.seeking||performance.now()-scrub.landed<220||audio.loop||!isFinite(d)||!d||audio.readyState<1)return;   // still loading
   if(scrub.from===null){scrub.from=audio.currentTime;scrub.t0=performance.now()}
   const to=scrub.from+scrub.dir*(4+speed)*(performance.now()-scrub.t0)/1000;
   if(to>=d-.4){                       // the end: let the next verse begin and stop moving
     clearInterval(scrub.timer);audio.currentTime=Math.max(0,d-.15);return;
   }
-  audio.currentTime=Math.max(0,to);
+  if(to<=0){                          // the start: go on reading from here
+    clearInterval(scrub.timer);audio.currentTime=0;return;
+  }
+  audio.currentTime=to;
 }
+audio.addEventListener("seeked",()=>{if(scrub)scrub.landed=performance.now()});
 function release(){
   if(!scrub)return;
   clearInterval(scrub.timer);const {was}=scrub;scrub=null;heldAt=performance.now();
-  if(!was&&wanted)toggle();else if(!audio.loop)ahead();
+  if(!was&&wanted)toggle();
+  else{if(wanted&&audio.paused&&!audio.loop)start();if(!audio.loop)ahead()}
 }
+let wait,touching=false;
+const press=dir=>{clearTimeout(wait);if(scrub)return;heldAt=0;wait=setTimeout(()=>hold(dir),450)};
+const lift=()=>{clearTimeout(wait);touching=false;release()};
 for(const [id,dir] of [["next",1],["prev",-1]]){
-  let wait;const b=$(id);
-  b.addEventListener("pointerdown",e=>{if(e.button)return;clearTimeout(wait);heldAt=0;wait=setTimeout(()=>hold(dir),450)});
-  for(const t of ["pointerup","pointercancel","touchend","touchcancel"])addEventListener(t,()=>{clearTimeout(wait);release()});
+  const b=$(id);
+  b.addEventListener("touchstart",()=>{touching=true;press(dir)},{passive:true});
+  b.addEventListener("pointerdown",e=>{if(!e.button&&!touching)press(dir)});
   b.addEventListener("contextmenu",e=>e.preventDefault());
   // The click that ends a hold must not also skip a verse.
-  b.addEventListener("click",e=>{clearTimeout(wait);if(scrub)release();if(heldAt&&performance.now()-heldAt<800){heldAt=0;e.stopImmediatePropagation()}},true);
+  b.addEventListener("click",e=>{lift();if(heldAt&&performance.now()-heldAt<800){heldAt=0;e.stopImmediatePropagation()}},true);
 }
+for(const t of ["touchend","touchcancel","pointerup"])addEventListener(t,lift,true);
+// Safari may cancel the pointer while the finger is still down; only touchend tells the truth then.
+addEventListener("pointercancel",()=>{if(!touching)lift()},true);
 $("next").onclick=()=>step(1);
 $("prev").onclick=()=>step(-1);
-addEventListener("blur",release);
-document.addEventListener("visibilitychange",release);
+document.addEventListener("visibilitychange",()=>{if(document.hidden)lift()});
 
 /* ---- menu ---- */
 const SPEEDS=[1,1.2,1.5,2,2.5,3];

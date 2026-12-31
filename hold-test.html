@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Hold test</title>
+<style>body{margin:0;padding:16px;background:#000;color:#fff;font:600 22px/1.4 -apple-system,system-ui,sans-serif}
+button{position:relative;overflow:hidden;display:block;width:100%;height:150px;margin:0 0 16px;border:0;border-radius:18px;background:#fff;color:#000;font:800 26px -apple-system,system-ui,sans-serif;-webkit-touch-callout:none;-webkit-user-select:none;touch-action:none}
+input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:.01;touch-action:none}</style></head><body>
+<h1>Hold test</h1>
+<button type="button" id="a">Pehla button<input type="checkbox" switch aria-hidden="true" tabindex="-1"></button>
+<button type="button" id="b">Doosra button</button>
+<p id="ra">Pehla: abhi kuch nahi</p><p id="rb">Doosra: abhi kuch nahi</p>
+<script>
+for(const [id,n] of [["a","Pehla"],["b","Doosra"]]){
+  const e=document.getElementById(id),p=document.getElementById("r"+id);let log=[],t0=0;
+  for(const [t,w] of [["touchstart","T1"],["touchend","T2"],["touchcancel","T3"],["pointerdown","P1"],["pointerup","P2"],["pointercancel","P3"],["contextmenu","M"],["click","C"]])
+    e.addEventListener(t,x=>{if(t==="contextmenu")x.preventDefault();const k=performance.now();if(!log.length||k-t0>6000){log=[];t0=k}log.push(w+" "+((k-t0)/1000).toFixed(1));p.textContent=n+": "+log.join(", ")});
+}
+</script></body></html>
