@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Quran Tilawat</title>
+<meta name="description" content="Quran sunne ki app, VoiceOver ke liye bani hui.">
+<meta name="theme-color" content="#04211f">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Quran Tilawat</h1>
+
+  <label for="qari">Qari chunein</label>
+  <select id="qari"></select>
+
+  <form id="searchForm" role="search">
+    <label for="q">Talash: surah aur ayat number, ya ayat ke alfaaz</label>
+    <input id="q" type="search" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" aria-describedby="hint">
+    <p id="hint">Misaal: 2 255, ya Yaseen 20, ya para 5, ya ayat ke Arabi alfaaz.</p>
+    <div class="two">
+      <button type="submit">Talash karein</button>
+      <button type="button" id="mic">Bol kar ayat dhoondein</button>
+    </div>
+  </form>
+
+  <div id="msg" role="status" aria-live="polite"></div>
+  <section id="results" hidden>
+    <h2 id="resultsHead" tabindex="-1"></h2>
+    <ul id="resultList"></ul>
+  </section>
+
+  <div class="two" role="group" aria-label="Fehrist ki tarteeb">
+    <button type="button" id="bySurah" aria-pressed="true">Surah number se</button>
+    <button type="button" id="byPara" aria-pressed="false">Para number se</button>
+  </div>
+</header>
+
+<main>
+  <h2 id="listHead">Tamam surtein</h2>
+  <ul id="list"></ul>
+</main>
+
+<section id="player" aria-label="Player">
+  <h2 class="vh">Player</h2>
+  <p id="now"></p>
+  <div class="row big">
+    <button type="button" id="prev">Pichli ayat</button>
+    <button type="button" id="play">Chalayein</button>
+    <button type="button" id="next">Agli ayat</button>
+  </div>
+  <div class="row small">
+    <button type="button" id="back5">5 ayat peeche</button>
+    <button type="button" id="repeat" aria-pressed="false">Ayat dohrayein</button>
+    <button type="button" id="where">Main kahan hoon</button>
+    <button type="button" id="fwd5">5 ayat aage</button>
+  </div>
+</section>
+
+<script src="data.js"></script>
+<script src="search.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
