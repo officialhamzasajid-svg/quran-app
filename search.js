@@ -45,9 +45,11 @@ const Search=(()=>{
   }
 
   function byText(t){
-    let q=skel(t);
-    // The reciter often says ta'awwuz and bismillah first; drop them when more follows.
-    for(const p of ["اعوذ بالله من الشيطان الرجيم","بسم الله الرحمن الرحيم"]){const k=skel(p);if(q.startsWith(k)&&q.length>k.length+3)q=q.slice(k.length)}
+    // Reciters often begin with ta'awwuz and bismillah; drop them when more follows,
+    // even if the recogniser misheard the last letters.
+    let f=fold(t);
+    for(const p of [/^اعوذ بالله\s.*?الرجي\S*\s*/,/^بسم الله\s+الرح\S*\s+الرح\S*\s*/]){const r=f.replace(p,"");if(skel(r).length>3)f=r}
+    let q=skel(f);
     if(q.length<3)return[];
     const {all,tri}=idx,hits=[],seen=new Set();
     const add=(pos,err)=>{const v=at(pos);if(!seen.has(v)){seen.add(v);hits.push({v,err})}};

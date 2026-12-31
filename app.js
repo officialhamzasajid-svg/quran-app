@@ -43,14 +43,33 @@ const writeSaved=async(k,buf)=>{
 };
 const getVerse=async(u,signal)=>{
   if(kept.has(keyOf(u)))return readSaved(keyOf(u));
+  if(u.includes("/baleela/"))return sliceVerse(u,signal);
   const r=await fetch(u,{signal});if(!r.ok)throw new Error(r.status);return r.blob();
 };
+
+/* Bandar Baleela is published one file per surah. baleela.json holds, per surah, the byte where
+   sound begins and the end of each verse in ms; at a steady 128 kbps, 1 ms is 16 bytes. */
+let cuts;
+const sliced=()=>qari==="baleela";
+async function sliceVerse(u,signal){
+  cuts??=fetch("baleela.json").then(r=>{if(!r.ok)throw new Error(r.status);return r.json()}).catch(e=>{cuts=null;throw e});
+  const [,sura,aya]=u.match(/(\d{3})(\d{3})\.mp3$/),c=(await cuts)[sura-1],n=+aya;
+  const from=c[0]+(n>1?c[n-1]:0)*16,to=c[0]+c[n]*16-1;
+  const r=await fetch(`https://download.quranicaudio.com/quran/bandar_baleela/complete/${sura}.mp3`,{signal,headers:{Range:`bytes=${from}-${to}`}});
+  if(!r.ok)throw new Error(r.status);
+  let b=new Uint8Array(await r.arrayBuffer());if(r.status===200)b=b.subarray(from,to+1);
+  // Start on a whole MP3 frame: a header followed by another exactly one frame later.
+  const head=i=>b[i]===0xff&&(b[i+1]&0xfe)===0xfa&&b[i+2]>>4===9;
+  let i=0;
+  for(;i<2000;i++)if(head(i)){const rate=[44100,48000,32000][b[i+2]>>2&3];if(head(i+Math.floor(144*128000/rate)+(b[i+2]>>1&1)))break}
+  return new Blob([b.subarray(i<2000?i:0)],{type:"audio/mpeg"});
+}
 
 /* ---- audio: one element, next verses fetched ahead ---- */
 const audio=new Audio();audio.preload="auto";
 const cache=new Map();
 const url=(s,a)=>`https://everyayah.com/data/${qari}/${pad(s)}${pad(a)}.mp3`;
-const opens=s=>s!==1&&s!==9;
+const opens=s=>s!==1&&s!==9&&!sliced();   // Baleela's first verses already include it
 const after=(s,a)=>a<COUNTS[s-1]?[s,a+1]:s<114?[s+1,1]:null;
 const before=(s,a)=>a>1?[s,a-1]:s>1?[s-1,COUNTS[s-2]]:null;
 const current=()=>bism?url(1,1):url(s,a);
@@ -68,10 +87,10 @@ let turns=0;
 const SILENT="data:audio/wav;base64,"+btoa("RIFF\x64\x03\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0\x40\x1f\0\0\x40\x1f\0\0\x01\0\x08\0data\x40\x03\0\0"+"\x80".repeat(832));
 function load(){
   const u=current(),ready=cache.get(u)?.blob,turn=++turns;
-  if(!ready&&kept.has(keyOf(u))){
+  if(!ready&&(kept.has(keyOf(u))||sliced())){
     // Reading from the phone takes a moment; silence inside the tap keeps Safari's permission to play.
     audio.loop=true;audio.src=SILENT;
-    readSaved(keyOf(u)).catch(()=>null).then(b=>{
+    getVerse(u).catch(()=>null).then(b=>{
       if(turn!==turns)return;
       const v=b&&URL.createObjectURL(b);if(v)cache.set(u,{stop:new AbortController(),blob:v});
       audio.loop=false;audio.src=v||u;if(wanted)start();
@@ -144,7 +163,7 @@ $("qariList").onclick=e=>{
   const b=e.target.closest("button[data-v]");if(!b)return;
   if(b.dataset.v!==qari){
     if(saving)stopSave();
-    qari=b.dataset.v;store.set("quran.qari",qari);load();if(wanted)start();showSave();
+    qari=b.dataset.v;store.set("quran.qari",qari);if(sliced())bism=false;load();if(wanted)start();showSave();
   }
   closeAll();drawChoices();$("openQari").focus();resume();
 };
@@ -259,17 +278,16 @@ async function save(quiet){
   if(saving)return;
   try{await dbReady}catch{return quiet||say("Is browser mein phone par mehfooz karna mumkin nahi. Private tab ho to aam tab mein kholein.")}
   const todo=allKeys().filter(k=>!kept.has(k));
-  if(!todo.length)return quiet||say("Poora Quran pehle se phone mein mehfooz hai.");
+  if(!todo.length){setAuto(qari,false);return quiet||say("Poora Quran phone mein mehfooz hai.")}
   saving=true;const my=++run,q=qari;setAuto(q,true);showSave();awake();
   try{navigator.storage?.persist?.()}catch{}
-  if(!quiet)say("Download shuru ho gaya. App khuli rakhein.");
+  if(!quiet)say("Poora Quran download ho raha hai. App khuli rakhein.");
   let failed=0,row=0,why="";
   const worker=async()=>{
     while(todo.length&&run===my&&!why){
       const k=todo.shift();let buf=null;
       for(let i=0;i<3&&!buf&&run===my;i++)try{
-        const r=await fetch("https://everyayah.com/data/"+k);if(!r.ok)throw new Error(r.status);
-        buf=await r.arrayBuffer();
+        buf=await(await getVerse("https://everyayah.com/data/"+k)).arrayBuffer();
       }catch{await new Promise(f=>setTimeout(f,800*(i+1)))}
       if(run!==my)return;
       if(!buf){failed++;if(++row>=6)why="net";continue}
@@ -278,7 +296,7 @@ async function save(quiet){
       showSave();
     }
   };
-  await Promise.all(Array.from({length:8},worker));
+  await Promise.all(Array.from({length:6},worker));
   if(run!==my)return;
   stopSave();
   if(why==="full"){setAuto(q,false);return say("Phone mein jagah kam hai. Kuch jagah khali kar ke dobara download dabayein.")}
@@ -286,7 +304,11 @@ async function save(quiet){
   if(why||failed)return quiet||say("Internet ki wajah se download ruk gaya. Internet aate hi khud jari ho jayega.");
   setAuto(q,false);say("Mubarak ho, poora Quran phone mein mehfooz ho gaya. Ab internet ke baghair bhi chalega.");
 }
-const resume=()=>{if(!document.hidden&&navigator.onLine&&auto()[qari])save(true)};
+// The chosen reciter downloads by itself unless the listener stopped it. Spoken only the first time.
+const resume=()=>{
+  const st=auto()[qari];if(document.hidden||!navigator.onLine||st===false)return;
+  save(st===true);
+};
 $("save").onclick=()=>{if(saving){stopSave();setAuto(qari,false);say("Download ruk gaya. Jitna ho chuka woh mehfooz hai.")}else save(false)};
 document.addEventListener("visibilitychange",()=>{if(!document.hidden){awake();resume()}});
 addEventListener("online",resume);

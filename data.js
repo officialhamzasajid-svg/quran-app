@@ -8,6 +8,7 @@ const PARA_NAMES="Alif Laam Meem,Sayaqool,Tilkar Rusul,Lan Tana Lu,Wal Mohsanat,
 const QARIS=[
 ["Abdurrahmaan_As-Sudais_64kbps","Abdur Rahman As-Sudais",583],
 ["Saood_ash-Shuraym_64kbps","Saud Ash-Shuraim",509],
+["baleela","Bandar Baleela",1582],
 ["Abdullaah_3awwaad_Al-Juhaynee_128kbps","Abdullah Awad Al-Juhani",1129],
 ["Alafasy_64kbps","Mishary Rashid Alafasy",824],
 ["Abdul_Basit_Murattal_64kbps","Abdul Basit Abdus Samad",863],
