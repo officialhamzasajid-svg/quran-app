@@ -16,9 +16,10 @@ nav svg{width:54px;height:54px}
 #options{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px var(--side) 0}
 #options button{height:76px;font-size:24px;font-weight:800;padding:4px}
 li button[aria-pressed=true]{background:#ffd400}
-main{flex:1;overflow:auto;display:flex;flex-direction:column;justify-content:center;gap:10px;text-align:center;padding:12px 20px}
+main{flex:1;overflow:auto;display:flex;flex-direction:column;justify-content:safe center;gap:8px;text-align:center;padding:12px 20px}
 main p{margin:0}
-#now{font-size:28px;font-weight:800;line-height:1.2}
+#msg{font-size:17px}
+#now{font-size:26px;font-weight:800;line-height:1.2}
 #msg:empty{display:none}
 #player{flex:none;background:#fff;min-height:calc(var(--inch)*1.5);padding:12px var(--side) calc(12px + env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(3,1fr);gap:10px;align-items:center}
 #player button{height:var(--inch);background:#000;color:#fff;font-size:20px;font-weight:800;line-height:1.15;padding:6px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px}
