@@ -9,7 +9,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.png">
 <link rel="apple-touch-icon" href="icon.png">
-<link rel="stylesheet" href="style.css?v=2">
+<link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
 <h1 class="vh">Quran Tilawat</h1>
@@ -24,6 +24,10 @@
   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5 21 21" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>
   Search
 </button>
+<div id="options">
+  <button type="button" id="openSpeed"></button>
+  <button type="button" id="openQari">Qari</button>
+</div>
 
 <main>
   <p id="now"></p>
@@ -38,14 +42,24 @@
 
 <dialog id="surahMenu" aria-labelledby="surahHead">
   <div class="top"><h2 id="surahHead" tabindex="-1">Surah chunein</h2><button type="button" class="close">Band karein</button></div>
-  <label for="qari">Qari</label>
-  <select id="qari"></select>
   <ul id="surahList"></ul>
 </dialog>
 
 <dialog id="paraMenu" aria-labelledby="paraHead">
   <div class="top"><h2 id="paraHead" tabindex="-1">Para chunein</h2><button type="button" class="close">Band karein</button></div>
   <ul id="paraList"></ul>
+</dialog>
+
+<dialog id="qariMenu" aria-labelledby="qariHead">
+  <div class="top"><h2 id="qariHead" tabindex="-1">Qari chunein</h2><button type="button" class="close">Band karein</button></div>
+  <button type="button" id="save"></button>
+  <p id="saveMsg" role="status" aria-live="polite"></p>
+  <ul id="qariList"></ul>
+</dialog>
+
+<dialog id="speedMenu" aria-labelledby="speedHead">
+  <div class="top"><h2 id="speedHead" tabindex="-1">Speed chunein</h2><button type="button" class="close">Band karein</button></div>
+  <ul id="speedList"></ul>
 </dialog>
 
 <dialog id="searchMenu" aria-labelledby="searchHead">
@@ -60,8 +74,8 @@
   <ul id="resultList"></ul>
 </dialog>
 
-<script src="data.js?v=2"></script>
-<script src="search.js?v=2"></script>
-<script src="app.js?v=2"></script>
+<script src="data.js?v=3"></script>
+<script src="search.js?v=3"></script>
+<script src="app.js?v=3"></script>
 </body>
 </html>

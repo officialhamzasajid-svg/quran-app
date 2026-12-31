@@ -6,4 +6,4 @@ VoiceOver ke liye bani hui Quran sunne ki web app. Koi build step nahi: `index.h
 - `search.js`: number, naam aur ayat ke alfaaz se talash
 - `app.js`: player, fehrist aur mic
 
-Audio: [everyayah.com](https://everyayah.com). Quran ka matan (`quran.json`): [quran-json](https://github.com/risan/quran-json), CC BY-SA 4.0.
+Audio: [everyayah.com](https://everyayah.com). "Poora Quran download karein" har ayat ko phone ke IndexedDB mein rakhta hai; `sw.js` app ko offline kholta hai. Quran ka matan (`quran.json`): [quran-json](https://github.com/risan/quran-json), CC BY-SA 4.0.

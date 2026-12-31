@@ -3,8 +3,8 @@
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
 body{margin:0;height:100dvh;overflow:hidden;background:#000;color:#fff;font:600 20px/1.3 -apple-system,system-ui,sans-serif;display:flex;flex-direction:column}
-button,select,input{font:inherit;border:0;cursor:pointer;touch-action:manipulation;-webkit-appearance:none;appearance:none}
-button,select,input{background:#fff;color:#000;border-radius:18px;min-height:60px;padding:8px 14px}
+button,input{font:inherit;border:0;cursor:pointer;touch-action:manipulation;-webkit-appearance:none;appearance:none}
+button,input{background:#fff;color:#000;border-radius:18px;min-height:60px;padding:8px 14px}
 :focus-visible{outline:5px solid #ffd400;outline-offset:3px}
 svg{fill:currentColor;display:block}
 nav{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;padding:calc(14px + env(safe-area-inset-top)) var(--side) 0}
@@ -13,6 +13,9 @@ nav svg{width:54px;height:54px}
 #mic.on{background:#ffd400}
 #openSearch{margin:16px var(--side) 0;height:68px;flex:none;border-radius:34px;display:flex;align-items:center;gap:14px;padding:0 24px;font-size:24px;text-align:left}
 #openSearch svg{width:32px;height:32px}
+#options{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px var(--side) 0}
+#options button{height:76px;font-size:24px;font-weight:800;padding:4px}
+li button[aria-pressed=true]{background:#ffd400}
 main{flex:1;overflow:auto;display:flex;flex-direction:column;justify-content:center;gap:10px;text-align:center;padding:12px 20px}
 main p{margin:0}
 #now{font-size:28px;font-weight:800;line-height:1.2}
@@ -21,16 +24,18 @@ main p{margin:0}
 #player button{height:var(--inch);background:#000;color:#fff;font-size:20px;font-weight:800;line-height:1.15;padding:6px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px}
 #player svg{width:64px;height:64px}
 #player :focus-visible{outline-color:#c25700}
-@media(max-height:560px){nav button{height:60px}nav svg{width:40px;height:40px}#openSearch{height:54px;margin-top:10px}:root{--inch:110px}#player svg{width:44px;height:44px}}
+@media(max-height:620px){#options{margin-top:10px}#options button{height:54px;min-height:0}nav button{min-height:0}nav button{height:60px}nav svg{width:40px;height:40px}#openSearch{height:54px;margin-top:10px}:root{--inch:120px}#player svg{width:44px;height:44px}}
 dialog{border:0;margin:0;width:100%;height:100%;max-width:none;max-height:none;background:#000;color:#fff;padding:0 var(--side) calc(20px + env(safe-area-inset-bottom));overflow-y:auto}
 .top{position:sticky;top:0;background:#000;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:calc(12px + env(safe-area-inset-top)) 0 12px}
 h2{font-size:28px;margin:0}
 h2:focus,h3:focus{outline:0}
 label{display:block;margin:4px 0 8px}
-select,input,form button{width:100%;min-height:68px;margin-bottom:14px;font-size:22px}
+input,form button{width:100%;min-height:68px;margin-bottom:14px;font-size:22px}
 form button{background:#ffd400}
 ul{list-style:none;margin:0;padding:0}
 li{margin-bottom:10px}
 li button{width:100%;min-height:68px;display:flex;justify-content:space-between;align-items:center;gap:12px;text-align:left;font-size:22px}
 .ar{font-family:"Geeza Pro","Noto Naskh Arabic",serif;font-weight:400;font-size:24px;text-align:right}
 .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);margin:0}
+#save{width:100%;min-height:68px;margin-bottom:14px;font-size:22px;text-align:left;background:#ffd400}
+#saveMsg:empty{display:none}

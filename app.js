@@ -4,8 +4,8 @@ const store={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{re
 // A modal hides the page behind it from VoiceOver, so messages go inside an open search.
 let sayTimer;
 const say=t=>{
-  const box=$($("searchMenu").open?"searchMsg":"msg");
-  clearTimeout(sayTimer);$("msg").textContent=$("searchMsg").textContent="";
+  const box=$($("searchMenu").open?"searchMsg":$("qariMenu").open?"saveMsg":"msg");
+  clearTimeout(sayTimer);for(const id of ["msg","searchMsg","saveMsg"])$(id).textContent="";
   sayTimer=setTimeout(()=>box.textContent=t,60);
 };
 const esc=t=>t.replace(/[&<>"]/g,c=>`&#${c.charCodeAt(0)};`);
@@ -24,6 +24,28 @@ let quran=null;
 const quranReady=fetch("quran.json").then(r=>{if(!r.ok)throw 0;return r.json()}).then(j=>{quran=j;drawLists();return j});
 quranReady.catch(()=>{});
 
+/* ---- verses kept on the phone (IndexedDB, key "reciter/002255.mp3") ---- */
+const kept=new Set();
+const wrap=q=>new Promise((ok,no)=>{q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error)});
+const dbReady=(async()=>{
+  const q=indexedDB.open("quran-audio",1);q.onupgradeneeded=()=>q.result.createObjectStore("verses");
+  const db=await wrap(q);
+  for(const k of await wrap(db.transaction("verses").objectStore("verses").getAllKeys()))kept.add(k);
+  return db;
+})();
+dbReady.catch(()=>{});
+const keyOf=u=>u.split("/data/")[1];
+const readSaved=async k=>new Blob([await wrap((await dbReady).transaction("verses").objectStore("verses").get(k))],{type:"audio/mpeg"});
+const writeSaved=async(k,buf)=>{
+  const t=(await dbReady).transaction("verses","readwrite");t.objectStore("verses").put(buf,k);
+  await new Promise((ok,no)=>{t.oncomplete=ok;t.onabort=t.onerror=()=>no(t.error||new Error("write"))});
+  kept.add(k);
+};
+const getVerse=async(u,signal)=>{
+  if(kept.has(keyOf(u)))return readSaved(keyOf(u));
+  const r=await fetch(u,{signal});if(!r.ok)throw new Error(r.status);return r.blob();
+};
+
 /* ---- audio: one element, next verses fetched ahead ---- */
 const audio=new Audio();audio.preload="auto";
 const cache=new Map();
@@ -39,12 +61,22 @@ function ahead(){
   for(const [k,v] of cache)if(!need.includes(k)&&k!==current()){v.stop.abort();if(v.blob)URL.revokeObjectURL(v.blob);cache.delete(k)}
   for(const u of need)if(!cache.has(u)){
     const e={stop:new AbortController(),blob:null};cache.set(u,e);
-    fetch(u,{signal:e.stop.signal}).then(r=>{if(!r.ok)throw 0;return r.blob()})
-      .then(b=>{if(cache.get(u)===e)e.blob=URL.createObjectURL(b)}).catch(()=>{if(cache.get(u)===e)cache.delete(u)});
+    getVerse(u,e.stop.signal).then(b=>{if(cache.get(u)===e)e.blob=URL.createObjectURL(b)}).catch(()=>{if(cache.get(u)===e)cache.delete(u)});
   }
 }
+let turns=0;
+const SILENT="data:audio/wav;base64,"+btoa("RIFF\x64\x03\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0\x40\x1f\0\0\x40\x1f\0\0\x01\0\x08\0data\x40\x03\0\0"+"\x80".repeat(832));
 function load(){
-  const u=current();audio.src=cache.get(u)?.blob||u;
+  const u=current(),ready=cache.get(u)?.blob,turn=++turns;
+  if(!ready&&kept.has(keyOf(u))){
+    // Reading from the phone takes a moment; silence inside the tap keeps Safari's permission to play.
+    audio.loop=true;audio.src=SILENT;
+    readSaved(keyOf(u)).catch(()=>null).then(b=>{
+      if(turn!==turns)return;
+      const v=b&&URL.createObjectURL(b);if(v)cache.set(u,{stop:new AbortController(),blob:v});
+      audio.loop=false;audio.src=v||u;if(wanted)start();
+    });
+  }else{audio.loop=false;audio.src=ready||u}
   store.set("quran.place",{s,a});show();
 }
 function start(){
@@ -66,9 +98,9 @@ function toggle(){
   if(rec||!audio.getAttribute("src")||audio.error)load();
   start();
 }
-audio.addEventListener("playing",()=>rec||ahead());
+audio.addEventListener("playing",()=>rec||audio.loop||ahead());
 audio.addEventListener("ended",()=>{
-  if(rec||!wanted)return;
+  if(rec||audio.loop||!wanted)return;
   if(bism)return jump(s,a,false);
   const p=after(s,a);
   if(p)jump(...p);else{wanted=false;show();say("Quran mukammal ho gaya.")}
@@ -78,7 +110,7 @@ audio.addEventListener("pause",()=>{if(!audio.ended&&wanted&&audio.readyState>2)
 audio.addEventListener("play",()=>{if(!rec&&!wanted){wanted=true;show()}});
 audio.addEventListener("error",()=>{
   if(rec||!audio.getAttribute("src"))return;
-  wanted=false;show();say("Tilawat nahi chal saki. Internet check karein, phir Play dabayein.");
+  wanted=false;show();say("Tilawat nahi chal saki. Yeh ayat phone mein mehfooz nahi aur internet nahi mil raha. Internet check karein, phir Play dabayein.");
 });
 
 function show(){
@@ -98,9 +130,29 @@ $("next").onclick=()=>step(1);
 $("prev").onclick=()=>step(-1);
 
 /* ---- menu ---- */
-$("qari").innerHTML=QARIS.map(q=>`<option value="${q[0]}">${q[1]}</option>`).join("");
-$("qari").value=qari;
-$("qari").onchange=e=>{qari=e.target.value;store.set("quran.qari",qari);load();if(wanted)start()};
+const SPEEDS=[1,1.2,1.5,2,2.5,3];
+let speed=store.get("quran.speed",1);if(!SPEEDS.includes(speed))speed=1;
+const choice=(v,label,on)=>`<li><button type="button" data-v="${v}" aria-pressed="${on}">${label}</button></li>`;
+function drawChoices(){
+  $("qariList").innerHTML=QARIS.map(q=>choice(q[0],q[1],q[0]===qari)).join("");
+  $("speedList").innerHTML=SPEEDS.map(x=>choice(x,x+"x",x===speed)).join("");
+  $("openSpeed").textContent=`Speed ${speed}x`;
+}
+// Loading a new verse resets the rate to the default, so both are set.
+function applySpeed(){audio.defaultPlaybackRate=audio.playbackRate=speed}
+$("qariList").onclick=e=>{
+  const b=e.target.closest("button[data-v]");if(!b)return;
+  if(b.dataset.v!==qari){
+    if(saving)stopSave();
+    qari=b.dataset.v;store.set("quran.qari",qari);load();if(wanted)start();showSave();
+  }
+  closeAll();drawChoices();$("openQari").focus();resume();
+};
+$("speedList").onclick=e=>{
+  const b=e.target.closest("button[data-v]");if(!b)return;
+  speed=+b.dataset.v;store.set("quran.speed",speed);applySpeed();
+  closeAll();drawChoices();$("openSpeed").focus();
+};
 const item=(s,a,label,ar)=>`<li><button type="button" data-s="${s}" data-a="${a}"><span>${label}</span>${ar?`<span class="ar" lang="ar" dir="rtl" aria-hidden="true">${esc(ar)}</span>`:""}</button></li>`;
 function drawLists(){
   $("surahList").innerHTML=NAMES.map((n,i)=>item(i+1,1,`${i+1}. ${n}`,quran?.[i].n)).join("");
@@ -111,6 +163,8 @@ function closeAll(){for(const d of document.querySelectorAll("dialog[open]"))d.c
 function playFrom(s,a){closeAll();$("next").focus();jump(s,a)}
 $("openSurah").onclick=()=>open("surahMenu","surahHead");
 $("openPara").onclick=()=>open("paraMenu","paraHead");
+$("openQari").onclick=()=>{showSave();open("qariMenu","qariHead")};
+$("openSpeed").onclick=()=>open("speedMenu","speedHead");
 $("openSearch").onclick=()=>{clearResults();open("searchMenu","q");$("q").select()};
 for(const b of document.querySelectorAll(".close"))b.onclick=closeAll;
 for(const id of ["surahList","paraList","resultList"])$(id).onclick=e=>{const b=e.target.closest("button[data-s]");if(b)playFrom(+b.dataset.s,+b.dataset.a)};
@@ -146,7 +200,7 @@ const session=t=>{try{if(navigator.audioSession)navigator.audioSession.type=t}ca
 session("playback");
 function listen(){
   if(!SR)return say("Is browser mein mic se talash mumkin nahi. App ko Safari mein kholein. "+KEYBOARD);
-  wanted=false;audio.pause();audio.removeAttribute("src");audio.load();show();
+  wanted=false;turns++;audio.pause();audio.removeAttribute("src");audio.load();show();
   session("play-and-record");
   $("msg").textContent="";$("mic").classList.add("on");
   const began=Date.now();
@@ -187,5 +241,57 @@ function listen(){
 }
 $("mic").onclick=()=>rec?rec.stop():listen();
 
-drawLists();show();
+/* ---- save the whole Quran on the phone ---- */
+const TOTAL=6236;
+let saving=false,lock=null,run=0;
+const allKeys=()=>COUNTS.flatMap((n,i)=>Array.from({length:n},(_,j)=>`${qari}/${pad(i+1)}${pad(j+1)}.mp3`));
+const countKept=()=>{let n=0;for(const k of kept)if(k.startsWith(qari+"/"))n++;return n};
+const auto=()=>store.get("quran.save",{});
+const setAuto=(q,on)=>store.set("quran.save",{...auto(),[q]:on});
+function showSave(){
+  const n=countKept(),pc=Math.floor(n/TOTAL*100);
+  const t=n>=TOTAL?"Poora Quran phone mein mehfooz hai":saving?`Download ${pc} percent. Rokne ke liye dabayein`:n?`Download jari rakhein, ${pc} percent ho gaya`:`Poora Quran download karein, ${QARIS.find(q=>q[0]===qari)[2]} MB`;
+  if($("save").textContent!==t)$("save").textContent=t;
+}
+const awake=async()=>{try{if(saving&&!document.hidden)lock=await navigator.wakeLock?.request("screen")}catch{}};
+function stopSave(){saving=false;run++;lock?.release?.().catch(()=>{});lock=null;showSave()}
+async function save(quiet){
+  if(saving)return;
+  try{await dbReady}catch{return quiet||say("Is browser mein phone par mehfooz karna mumkin nahi. Private tab ho to aam tab mein kholein.")}
+  const todo=allKeys().filter(k=>!kept.has(k));
+  if(!todo.length)return quiet||say("Poora Quran pehle se phone mein mehfooz hai.");
+  saving=true;const my=++run,q=qari;setAuto(q,true);showSave();awake();
+  try{navigator.storage?.persist?.()}catch{}
+  if(!quiet)say("Download shuru ho gaya. App khuli rakhein.");
+  let failed=0,row=0,why="";
+  const worker=async()=>{
+    while(todo.length&&run===my&&!why){
+      const k=todo.shift();let buf=null;
+      for(let i=0;i<3&&!buf&&run===my;i++)try{
+        const r=await fetch("https://everyayah.com/data/"+k);if(!r.ok)throw new Error(r.status);
+        buf=await r.arrayBuffer();
+      }catch{await new Promise(f=>setTimeout(f,800*(i+1)))}
+      if(run!==my)return;
+      if(!buf){failed++;if(++row>=6)why="net";continue}
+      row=0;
+      try{await writeSaved(k,buf)}catch(e){why=/quota/i.test(e?.name||"")?"full":"write"}
+      showSave();
+    }
+  };
+  await Promise.all(Array.from({length:8},worker));
+  if(run!==my)return;
+  stopSave();
+  if(why==="full"){setAuto(q,false);return say("Phone mein jagah kam hai. Kuch jagah khali kar ke dobara download dabayein.")}
+  if(why==="write"){setAuto(q,false);return say("Phone mein mehfooz nahi ho saka. Dobara download dabayein.")}
+  if(why||failed)return quiet||say("Internet ki wajah se download ruk gaya. Internet aate hi khud jari ho jayega.");
+  setAuto(q,false);say("Mubarak ho, poora Quran phone mein mehfooz ho gaya. Ab internet ke baghair bhi chalega.");
+}
+const resume=()=>{if(!document.hidden&&navigator.onLine&&auto()[qari])save(true)};
+$("save").onclick=()=>{if(saving){stopSave();setAuto(qari,false);say("Download ruk gaya. Jitna ho chuka woh mehfooz hai.")}else save(false)};
+document.addEventListener("visibilitychange",()=>{if(!document.hidden){awake();resume()}});
+addEventListener("online",resume);
+dbReady.then(()=>{showSave();resume()}).catch(()=>{});
+if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
+
+applySpeed();drawLists();drawChoices();show();showSave();
 }
