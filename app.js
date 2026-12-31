@@ -315,5 +315,16 @@ addEventListener("online",resume);
 dbReady.then(()=>{showSave();resume()}).catch(()=>{});
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
 
+/* ---- haptics ---- */
+// Safari has no vibration API, but an iPhone taps when a switch control flips. A hidden switch
+// outside the page body does that without VoiceOver or the keyboard ever meeting it.
+const tick=document.createElement("label");
+tick.style.display="none";tick.innerHTML='<input type="checkbox" switch>';
+document.head.append(tick);
+document.addEventListener("click",e=>{
+  if(!e.target.closest?.("button"))return;
+  try{navigator.vibrate?navigator.vibrate(15):tick.click()}catch{}
+},true);
+
 applySpeed();drawLists();drawChoices();show();showSave();
 }
