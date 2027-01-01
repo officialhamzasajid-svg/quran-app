@@ -458,7 +458,9 @@ function listenHere(){
   }).catch(e=>fail(e.name==="NotAllowedError"?NO_MIC:"Mic nahi khul saka. Dobara koshish karein."));
 }
 function listen(){
-  if(!navigator.onLine||!SR&&voiceHere)return listenHere();
+  // Safari sends speech to Apple for recognition and asks about that every time; no setting stops the
+  // question. The offline mic needs only the microphone itself, so in a browser it goes first.
+  if(!navigator.onLine||voiceHere&&(!SR||!droid&&!shell))return listenHere();
   if(!SR)return say("Is browser mein mic se talash mumkin nahi. App ko Safari mein kholein. "+KEYBOARD);
   quietDown();
   const began=Date.now();
