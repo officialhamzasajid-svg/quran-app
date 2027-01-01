@@ -17,11 +17,13 @@ jobs:
           id=$(xcrun simctl list devices available -j | python3 -c 'import json,sys;d=json.load(sys.stdin)["devices"];print([x["udid"] for k in sorted(d) if "iOS" in k for x in d[k] if x["name"].startswith("iPhone")][-1])')
           t() { xcodebuild -project Quran.xcodeproj -scheme Quran -destination id=$id -derivedDataPath sim CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- "$@" 2>&1 | grep -E 'RESULT|error|passed|failed|Executed' | cut -c1-600; }
           pic() { xcrun simctl io $id screenshot $1.png >/dev/null 2>&1; sips -Z 1000 -s format jpeg -s formatOptions 45 $1.png --out $1.jpg >/dev/null; echo "PIC $1 $(base64 -i $1.jpg | tr -d '\n')"; }
-          t test -resultBundlePath a.xcresult -only-testing:QuranTests/Tests/testListening
-          xcrun simctl launch $id com.quranapp.tilawat; sleep 8; pic home
+          set +e
+          up() { xcrun simctl boot $id 2>/dev/null; xcrun simctl bootstatus $id >/dev/null; }
+          up; t test -resultBundlePath a.xcresult -only-testing:QuranTests/Tests/testListening
+          up; xcrun simctl launch $id com.quranapp.tilawat; sleep 8; pic home
           xcrun simctl terminate $id com.quranapp.tilawat
           for h in officialhamzasajid-svg.github.io everyayah.com www.everyayah.com; do printf "127.0.0.1 $h\n::1 $h\n" | sudo tee -a /etc/hosts >/dev/null; done
           sudo dscacheutil -flushcache; sudo killall -HUP mDNSResponder; sleep 3
           curl -sS -m 8 -o /dev/null https://officialhamzasajid-svg.github.io/quran-app/ && echo STILL-ONLINE || echo BLOCKED
-          t test-without-building -resultBundlePath b.xcresult -only-testing:QuranTests/Tests/testOffline
-          xcrun simctl launch $id com.quranapp.tilawat; sleep 6; pic offline
+          up; t test-without-building -resultBundlePath b.xcresult -only-testing:QuranTests/Tests/testOffline
+          up; xcrun simctl launch $id com.quranapp.tilawat; sleep 6; pic offline
