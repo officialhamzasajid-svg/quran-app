@@ -60,5 +60,6 @@ jobs:
         with: {name: apks, path: apks}
       - env: {GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}"}
         run: |
-          gh release view android >/dev/null 2>&1 || gh release create android --title "Quran Android app" --notes "Android 12 aur us ke baad. Quran.apk download kar ke install karein. Qari Sudais ki poori tilawat (everyayah.com) aur offline mic app ke andar hain."
-          gh release upload android apks/Quran.apk --clobber
+          gh release view android >/dev/null 2>&1 || gh release create android --title "Suno Quran Android app" --notes "Android 12 aur us ke baad. Suno-Quran.apk download kar ke install karein. Qari Sudais ki poori tilawat (everyayah.com) aur offline mic app ke andar hain."
+          cp apks/Quran.apk apks/Suno-Quran.apk   # the old name stays, so links already sent keep working
+          gh release upload android apks/Suno-Quran.apk apks/Quran.apk --clobber

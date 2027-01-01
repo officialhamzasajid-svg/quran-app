@@ -2,6 +2,7 @@
 const $=id=>document.getElementById(id);
 const shell=window.webkit?.messageHandlers?.tap;   // set inside the iPhone app (ios/)
 const droid=window.QuranApp;                          // set inside the Android app (android/)
+if(droid)document.title="Suno Quran";
 const store={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
 // A modal hides the page behind it from VoiceOver, so messages go inside an open search.
 let sayTimer;
