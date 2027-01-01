@@ -1,5 +1,6 @@
 {
 const $=id=>document.getElementById(id);
+const shell=window.webkit?.messageHandlers?.tap;   // set inside the iPhone app (ios/)
 const store={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
 // A modal hides the page behind it from VoiceOver, so messages go inside an open search.
 let sayTimer;
@@ -294,6 +295,7 @@ $("searchForm").onsubmit=e=>{e.preventDefault();search($("q").value)};
 // iOS cannot hear while the page holds the speaker, so the player lets go of the sound
 // completely before listening starts, and nothing is played or spoken during it.
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+const NO_MIC=shell?"Mic ki ijazat nahi mili. iPhone ki Settings mein Quran app ko Microphone ki ijazat dein.":"Mic ki ijazat nahi mili. Safari ki settings mein is site ko Microphone ki ijazat dein.";
 const KEYBOARD="Is ke bajaye Search khol kar Arabic keyboard ka mic istemal karein.";
 const session=t=>{try{if(navigator.audioSession)navigator.audioSession.type=t}catch{}};
 session("playback");
@@ -395,7 +397,7 @@ function listenHere(){
       if(spoke>=.8&&time-last>1.8||spoke<.4&&time>12)stop();
     };
     ctx.createMediaStreamSource(m).connect(node);node.connect(ctx.destination);
-  }).catch(e=>fail(e.name==="NotAllowedError"?"Mic ki ijazat nahi mili. Safari ki settings mein is site ko Microphone ki ijazat dein.":"Mic nahi khul saka. Dobara koshish karein."));
+  }).catch(e=>fail(e.name==="NotAllowedError"?NO_MIC:"Mic nahi khul saka. Dobara koshish karein."));
 }
 function listen(){
   if(!navigator.onLine||!SR&&voiceHere)return listenHere();
@@ -408,8 +410,8 @@ function listen(){
     if(done)return;finish();
     const t=heard.trim();
     if(t){$("q").value=t;return setTimeout(()=>search(t,true),250)}
-    if(voiceHere&&["network","service-not-allowed","language-not-supported"].includes(err))return listenHere();
-    say(err==="not-allowed"?"Mic ki ijazat nahi mili. Safari ki settings mein is site ko Microphone ki ijazat dein."
+    if(voiceHere&&(["network","service-not-allowed","language-not-supported"].includes(err)||shell&&err==="not-allowed"))return listenHere();
+    say(err==="not-allowed"?NO_MIC
       :err==="service-not-allowed"?"iPhone ki awaaz pehchanne wali service band hai. Settings, General, Keyboard mein Enable Dictation chalu karein, aur app ko Safari mein kholein."
       :err==="network"?"Internet ki wajah se awaaz nahi pehchani gayi. Dobara koshish karein."
       :err==="audio-capture"?"Mic nahi khul saka. Dobara koshish karein."
@@ -499,6 +501,7 @@ if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(
 // Safari has no vibration API, but an iPhone taps when a finger flips a switch control. So every
 // button carries an invisible switch over its face. Flipping one from script gives no tap.
 function addTaps(){
+  if(shell)return;
   for(const b of document.querySelectorAll("button:not(:has(>.tap))")){
     const t=document.createElement("input");
     t.type="checkbox";t.setAttribute("switch","");t.className="tap";t.tabIndex=-1;t.setAttribute("aria-hidden","true");
@@ -510,7 +513,7 @@ addTaps();
 document.addEventListener("focusin",e=>{if(e.target.className==="tap")e.target.parentElement.focus({preventScroll:true})});
 document.addEventListener("click",e=>{
   const b=e.target.closest?.("button");if(!b)return;
-  navigator.vibrate?.(15);
+  shell?shell.postMessage(1):navigator.vibrate?.(15);
   // The switch takes the tap, so the browser no longer submits the form for us.
   if(e.target!==b&&e.target.className==="tap"&&b.type==="submit")b.form.requestSubmit();
 });

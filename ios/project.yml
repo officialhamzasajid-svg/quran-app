@@ -1,0 +1,38 @@
+name: Quran
+options: {bundleIdPrefix: com.quranapp, deploymentTarget: {iOS: "16.0"}}
+settings: {SWIFT_VERSION: "5.0", MARKETING_VERSION: "1.0", CURRENT_PROJECT_VERSION: "1", TARGETED_DEVICE_FAMILY: "1", CODE_SIGNING_ALLOWED: "NO"}
+targets:
+  Quran:
+    type: application
+    platform: iOS
+    sources: [App]
+    settings: {PRODUCT_BUNDLE_IDENTIFIER: com.quranapp.tilawat, ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon}
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: Quran
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UIUserInterfaceStyle: Dark
+        UIBackgroundModes: [audio]
+        WKAppBoundDomains: [officialhamzasajid-svg.github.io]
+        NSMicrophoneUsageDescription: Aap ki tilawat sun kar ayat dhoondne ke liye.
+        NSSpeechRecognitionUsageDescription: Aap ki tilawat ko alfaaz mein badal kar ayat dhoondne ke liye.
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+          UISceneConfigurations:
+            UIWindowSceneSessionRoleApplication:
+              - UISceneConfigurationName: Default
+                UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).SceneDelegate
+  QuranTests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [Tests]
+    dependencies: [{target: Quran}]
+    settings: {GENERATE_INFOPLIST_FILE: "YES"}
+schemes:
+  Quran:
+    build: {targets: {Quran: all, QuranTests: [test]}}
+    test: {targets: [QuranTests]}

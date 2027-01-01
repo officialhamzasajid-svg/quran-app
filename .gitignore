@@ -1,0 +1,6 @@
+ios/Quran.xcodeproj
+ios/App/Info.plist
+ios/out
+ios/sim
+ios/Payload
+*.ipa
