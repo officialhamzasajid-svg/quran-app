@@ -41,7 +41,11 @@ sh("exec-out screencap -p > teller.png",{shell:"/bin/bash"});
 sh("shell input keyevent HOME");sh("shell am kill "+APP);await sleep(1500);const v0=vol();
 let l=await ring("03001110003",9);ok("incoming: name said, app closed before",/caller: said/.test(l),(l.match(/caller: .*/g)||[]).join(" | "));if(!/caller: said/.test(l))console.log(sh("logcat -d").split("\n").filter(x=>/sunocall|CallScreening|CSFM|IncomingCallFilter|onScreenCall/i.test(x)).slice(0,40).map(x=>"SunoCall "+x.slice(6,300)).join("\n"));
 console.log("RESULT audio",sh("logcat -d").split("\n").filter(x=>/hardening|AudioHardening|muted.*(tts|sunocall)|focus.*(tts|sunocall)/i.test(x)).slice(0,6).map(x=>x.slice(30,230)).join(" ## "));
-sh("emu gsm cancel 03001110003");await sleep(3000);ok("media volume untouched",vol()===v0,v0+" "+vol());
+sh("emu gsm cancel 03001110003");await sleep(3000);// the name goes with the ringtone's volume, whatever the media volume is
+{sh("shell cmd media_session volume --stream 3 --set 0");sh("logcat -c");sh("emu gsm call 03001110003");let seen="";
+for(let i=0;i<40&&!/caller: said/.test(log());i++){const x=sh("shell dumpsys audio").split("\n").filter(x=>/AudioPlaybackConfiguration/.test(x)&&/CONTENT_TYPE_SPEECH/.test(x)&&/state:started/.test(x));if(x.length)seen=x[0].trim();await sleep(100)}
+ok("name said on the ringtone's volume, media at "+vol(),/USAGE_NOTIFICATION_RINGTONE/.test(seen)&&!/USAGE_MEDIA/.test(seen),seen.slice(0,260));sh("emu gsm cancel 03001110003");sh("shell cmd media_session volume --stream 3 --set "+v0);await sleep(3000)}
+ok("media volume untouched",vol()===v0,v0+" "+vol());
 for(const k of [2,3,4]){sh("shell am kill "+APP);await sleep(1000);l=await ring("03001110003",7);const fine=/caller: said/.test(l);ok("incoming again "+k,fine,(l.match(/caller: .*/g)||[]).join(" | "));
 if(!fine)console.log(sh("logcat -d").split("\n").filter(x=>/sunocall|CallScreening|CSFM|IncomingCallFilter|RIL.*RING|onScreenCall/i.test(x)).slice(0,40).map(x=>"SunoCall "+x.slice(6,300)).join("\n"));sh("emu gsm cancel 03001110003");await sleep(3000)}
 l=await ring("03009998887",7);ok("number not in contacts",/caller: said/.test(l));sh("emu gsm cancel 03009998887");await sleep(2500);
