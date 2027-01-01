@@ -28,7 +28,7 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 40
-    strategy: {fail-fast: false, matrix: {api: [31, 35]}}
+    strategy: {fail-fast: false, matrix: {api: ["31", "32", "33", "34", "35", "36", "37.0", "37.2"]}}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
