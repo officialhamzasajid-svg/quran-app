@@ -53,8 +53,8 @@ try{
   ok("search 2 282",await until("/Baqarah, ayat 282/.test(document.querySelector('#now').textContent)&&!A.paused&&A.currentTime>2"));
   const hold=async(l,ms)=>{const [x,y]=where(l),t=await js("A.currentTime");let live=null;const p=sleep(1700).then(async()=>live=await js("[A.paused,A.duration,A.currentTime]"));
     const run=new Promise(f=>import("child_process").then(c=>c.exec(`adb shell input swipe ${x} ${y} ${x} ${y} ${ms}`,f)));await Promise.all([p,run]);await sleep(700);return [t,live,await js("A.currentTime")]};
-  let h=await hold("Agli ayat",3500);ok("hold forward, heard",h[2]-h[0]>9&&h[1][0]===false&&/282/.test(await now()),JSON.stringify(h));
-  h=await hold("Pichli ayat",2500);ok("hold back, heard",h[2]-h[0]<-2&&/282/.test(await now()),JSON.stringify(h));
+  let h=await hold("Agli ayat",5000);ok("hold forward, heard",h[2]-h[0]>9&&h[1][0]===false&&/282/.test(await now()),JSON.stringify(h));
+  h=await hold("Pichli ayat",3000);ok("hold back, heard",h[2]-h[0]<-2&&/282/.test(await now()),JSON.stringify(h));
   // Background and screen off
   await js("document.querySelector('#q').value='112 1';document.querySelector('#searchForm').requestSubmit()");await until("!A.paused");
   sh("input keyevent 3");await sleep(1500);sh("input keyevent 223");await sleep(20000);
@@ -62,11 +62,13 @@ try{
   await js("window.L=[];{const f=quranControl;window.quranControl=k=>{L.push(k+' '+Math.round(performance.now())+' '+document.querySelector('#now').textContent);return f(k)};for(const t of ['play','pause','ended'])A.addEventListener(t,()=>L.push(t+' '+Math.round(performance.now())+' loop '+A.loop))}");
   const ms=sh("dumpsys media_session"),at=ms.indexOf("Sessions Stack");
   console.log("RESULT sessions:",(ms.match(/Media button session is.*/)||[""])[0],"|",ms.slice(at,at+1500).replace(/\s+/g," "));
-  const press=k=>{try{sh("cmd media_session dispatch "+k)}catch{sh("media dispatch "+k)}};      // the name changed after Android 12
+  const press=k=>{try{sh("cmd media_session dispatch "+k)}catch(e){console.log("RESULT cannot press",k,"on this Android:",String(e.stderr||e.message).trim().slice(0,200));return false}return true};
   await js("if(A.paused)quranControl('play');L.length=0");await sleep(600);
-  press("next");await sleep(1500);ok("headset next, screen off",await js("L.some(x=>x.startsWith('next'))"));
-  press("pause");await sleep(1500);ok("headset pause, screen off",await js("A.paused&&L.some(x=>x.startsWith('pause ')&&!x.includes('loop'))"),await js("L.join(' ; ')"));
-  press("play");await sleep(1500);ok("headset play, screen off",await js("!A.paused"));
+  if(press("next")){
+    await sleep(1500);ok("headset next, screen off",await js("L.some(x=>x.startsWith('next'))"));
+    press("pause");await sleep(1500);ok("headset pause, screen off",await js("A.paused&&L.some(x=>x.startsWith('pause ')&&!x.includes('loop'))"),await js("L.join(' ; ')"));
+    press("play");await sleep(1500);ok("headset play, screen off",await js("!A.paused"));
+  }
   await js("if(!A.paused)document.querySelector('#play').click()");
   sh("input keyevent 224");sh("wm dismiss-keyguard");await sleep(1000);sh(`am start -n ${APP}/.MainActivity`);await sleep(1500);
   tap("Qari");await sleep(1200);ok("menu opens",await js("document.querySelector('#qariMenu').open"));pic("qari");

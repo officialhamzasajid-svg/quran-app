@@ -189,12 +189,13 @@ function cueSound(buf,from,dir,rate){
   }
   return URL.createObjectURL(new Blob([v.buffer],{type:"audio/wav"}));
 }
+let opened={};                 // the last verse read, so holding again in it starts at once
 async function prepare(me){
   const u=current();let buf;
   try{
     const old=cache.get(u)?.blob,b=old?await(await fetch(old)).blob():await getVerse(u);
     if(!cache.get(u)?.blob)cache.set(u,{stop:new AbortController(),blob:URL.createObjectURL(b)});
-    buf=await decode(await b.arrayBuffer());
+    buf=opened.u===u?opened.buf:await decode(await b.arrayBuffer());opened={u,buf};
   }catch{if(scrub===me){me.over=true;say("Yeh ayat abhi load nahi hui.")}return}
   if(scrub!==me)return;
   if(u!==current())return prepare(me);          // the verse ended while its sound was being read
