@@ -1,3 +1,4 @@
 build
 .gradle
 app/src/main/assets/model.onnx
+app/src/main/assets/graph.onnx

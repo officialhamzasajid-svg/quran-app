@@ -55,7 +55,7 @@ public class MainActivity extends Activity {
                 public void onError(String id) { ui.post(() -> spoken()); }
             });
         }));
-        brain.execute(() -> { try { long t = SystemClock.elapsedRealtime(); Model m = Model.get(this); long u = SystemClock.elapsedRealtime(); m.warm(); Log.i(TAG, "model loaded in " + (u - t) + " ms, warm in " + (SystemClock.elapsedRealtime() - u)); } catch (Throwable e) { Log.e(TAG, "model", e); } });  // ready by the time the name is said
+        brain.execute(() -> { try { long t = SystemClock.elapsedRealtime(); Model.get(this); Log.i(TAG, "model loaded in " + (SystemClock.elapsedRealtime() - t) + " ms"); } catch (Throwable e) { Log.e(TAG, "model", e); } });  // ready by the time the name is said
     }
     @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); setIntent(i); }
     @Override protected void onResume() {

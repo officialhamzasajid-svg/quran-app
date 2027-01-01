@@ -4,6 +4,7 @@ import android.app.role.RoleManager;
 import android.content.Context;
 import android.database.Cursor;
 import android.media.*;
+import android.media.audiofx.LoudnessEnhancer;
 import android.net.Uri;
 import android.os.*;
 import android.provider.ContactsContract.PhoneLookup;
@@ -32,6 +33,7 @@ public class Caller extends CallScreeningService {
     @Override public void onScreenCall(Call.Details d) {
         if (d.getCallDirection() != Call.Details.DIRECTION_INCOMING) return;
         respondToCall(d, new CallResponse.Builder().build());                     // let it ring
+        Log.i(TAG, "caller: told of a call");
         if (!on(this)) return;
         Uri h = d.getHandle(); if (last != null) last.end();
         last = new Saying(getApplicationContext(), h == null ? null : h.getSchemeSpecificPart());
@@ -39,15 +41,15 @@ public class Caller extends CallScreeningService {
 
     private static final class Saying {
         final Context c; final AudioManager am; final Handler ui = new Handler(Looper.getMainLooper()); final long born = SystemClock.elapsedRealtime();
-        TextToSpeech voice; boolean ready, said, over; volatile String name; long rang; int volume = -1; PowerManager.WakeLock awake;
+        TextToSpeech voice; boolean ready, said, over; volatile String name; long rang; boolean tuned; LoudnessEnhancer more; PowerManager.WakeLock awake;
         Saying(Context c, String number) {
             this.c = c; am = c.getSystemService(AudioManager.class);
             awake = c.getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "sunocall:name"); awake.acquire(30000);
             new Thread(() -> name = find(number)).start();
             voice = new TextToSpeech(c, s -> ui.post(() -> ready = s == TextToSpeech.SUCCESS));
             voice.setOnUtteranceProgressListener(new UtteranceProgressListener() {
-                public void onStart(String id) { Log.i(TAG, "caller: voice started " + (SystemClock.elapsedRealtime() - rang) + " ms after the ring"); }
-                public void onDone(String id) { Log.i(TAG, "caller: said"); ui.post(Saying.this::end); }
+                public void onStart(String id) { if ("caller".equals(id)) Log.i(TAG, "caller: voice started " + (SystemClock.elapsedRealtime() - rang) + " ms after the ring"); }
+                public void onDone(String id) { if (!"caller".equals(id)) return; Log.i(TAG, "caller: said"); ui.post(Saying.this::end); }
                 public void onError(String id) { Log.e(TAG, "caller: voice failed"); ui.post(Saying.this::end); }
             });
             ui.post(this::look);
@@ -65,27 +67,34 @@ public class Caller extends CallScreeningService {
             long t = SystemClock.elapsedRealtime(); boolean ringing = am.getMode() == AudioManager.MODE_RINGTONE;
             if (ringing && rang == 0) rang = t;
             if (rang > 0 && !ringing || t - born > 20000) { end(); return; }
-            if (rang > 0 && !said && ready && name != null && t - rang >= 700) {
+            if (!tuned && ready && name != null) {          // everything slow is done before the phone rings
+                tuned = true; tongue(voice, name);
+                // the sound of the ringtone: as loud as the phone rings, and on top of it
+                voice.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());
+                voice.playSilentUtterance(1, TextToSpeech.QUEUE_FLUSH, null);
+                Log.i(TAG, "caller: ready after " + (t - born) + " ms, " + (rang > 0 ? "ringing for " + (t - rang) : "not ringing yet"));
+            }
+            if (tuned && rang > 0 && !said && t - rang >= 500) {
                 if (am.getRingerMode() != AudioManager.RINGER_MODE_NORMAL) { end(); return; }   // on silent, the name is not said either
-                said = true; loud(); tongue(voice, name);
-                Bundle b = new Bundle(); b.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 1f);
+                said = true;
+                Bundle b = new Bundle(); b.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 1f); louder(b);
                 if (voice.speak(name, TextToSpeech.QUEUE_FLUSH, b, "caller") != TextToSpeech.SUCCESS) { Log.e(TAG, "caller: no voice"); end(); return; }
             }
             ui.postDelayed(this::look, 40);
         }
-        /** Full volume from the phone's own speaker; with anything in or on the ears the volume stays as it is. */
-        private void loud() {
+        /** Louder than the voice normally gets; not with anything in or on the ears. */
+        private void louder(Bundle b) {
             for (AudioDeviceInfo d : am.getDevices(AudioManager.GET_DEVICES_OUTPUTS)) switch (d.getType()) {
                 case AudioDeviceInfo.TYPE_WIRED_HEADSET: case AudioDeviceInfo.TYPE_WIRED_HEADPHONES: case AudioDeviceInfo.TYPE_USB_HEADSET: case AudioDeviceInfo.TYPE_BLUETOOTH_A2DP:
                 case AudioDeviceInfo.TYPE_BLUETOOTH_SCO: case AudioDeviceInfo.TYPE_BLE_HEADSET: case AudioDeviceInfo.TYPE_HEARING_AID: return;
                 default:
             }
-            try { int now = am.getStreamVolume(AudioManager.STREAM_MUSIC), top = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC); if (now < top) { am.setStreamVolume(AudioManager.STREAM_MUSIC, top, 0); volume = now; } }
-            catch (RuntimeException e) { Log.w(TAG, "volume", e); }
+            try { int id = am.generateAudioSessionId(); more = new LoudnessEnhancer(id); more.setTargetGain(1000); more.setEnabled(true); b.putInt(TextToSpeech.Engine.KEY_PARAM_SESSION_ID, id); }
+            catch (RuntimeException e) { Log.w(TAG, "louder", e); }
         }
         void end() {
             if (over) return; over = true; voice.stop(); voice.shutdown();
-            if (volume >= 0) try { am.setStreamVolume(AudioManager.STREAM_MUSIC, volume, 0); } catch (RuntimeException e) { Log.w(TAG, "volume", e); }
+            if (more != null) more.release();
             if (awake.isHeld()) awake.release();
         }
     }
