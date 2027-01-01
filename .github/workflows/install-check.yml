@@ -1,0 +1,28 @@
+name: Install check
+on: {push: {branches: [claude/install-check]}}
+permissions: {contents: read, actions: read}
+jobs:
+  over:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - env: {GH_TOKEN: "${{ github.token }}", GH_REPO: "officialhamzasajid-svg/quran-app"}
+        run: |
+          gh run download 53116747574 -n apks -D old && curl -fsSL -o new.apk https://github.com/officialhamzasajid-svg/quran-app/releases/download/android/Quran.apk && ls -l old new.apk
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: "37.2"
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          disk-size: 8G
+          ram-size: 4096M
+          script: |
+            adb install old/Quran.apk
+            echo "RESULT before $(adb shell dumpsys package com.quranapp.tilawat | grep versionName)"
+            adb install -r new.apk
+            echo "RESULT after $(adb shell dumpsys package com.quranapp.tilawat | grep versionName)"
+            adb shell am start -W -n com.quranapp.tilawat/.MainActivity && sleep 8 && echo "RESULT running $(adb shell pidof com.quranapp.tilawat)"
+            head -c 500000000 new.apk > cut.apk; adb install -r cut.apk 2>&1 | sed 's/^/RESULT cut file: /' || true
