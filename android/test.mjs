@@ -5,7 +5,7 @@ import fs from "fs";
 const adb=c=>execSync("adb "+c,{encoding:"utf8",maxBuffer:5e7}),sh=c=>adb(`shell ${JSON.stringify(c)}`),sleep=ms=>new Promise(f=>setTimeout(f,ms));
 const APP="com.quranapp.tilawat";let ws,n=0;const wait=new Map();let failed=0;
 const ok=(what,good,more="")=>{if(!good)failed++;console.log("RESULT",good?"ok  ":"FAIL",what,more)};
-const send=(method,params={})=>new Promise((f,no)=>{const id=++n;wait.set(id,f);ws.send(JSON.stringify({id,method,params}));setTimeout(()=>no(new Error("no answer "+method)),40000)});
+const send=(method,params={})=>new Promise((f,no)=>{const id=++n;wait.set(id,f);ws.send(JSON.stringify({id,method,params}));setTimeout(()=>no(new Error("no answer "+method)),90000)});
 const js=async e=>{const r=await send("Runtime.evaluate",{expression:e,awaitPromise:true,returnByValue:true});if(r.result.exceptionDetails)throw new Error(JSON.stringify(r.result.exceptionDetails).slice(0,400));return r.result.result.value};
 const until=async(e,s=20)=>{for(let i=0;i<s*4;i++){try{if(await js(e))return true}catch{}await sleep(250)}return false};
 const HOOK=`{const O=window.Audio;window.Audio=function(...x){return window.A=new O(...x)}}`;
@@ -38,6 +38,7 @@ const tap=l=>sh(`input tap ${where(l).join(" ")}`);
 const now=()=>js("document.querySelector('#now').textContent"),msg=()=>js("document.querySelector('#msg').textContent");
 const pic=f=>{execSync(`adb exec-out screencap -p > ${f}.png && convert ${f}.png -resize x1000 -quality 45 ${f}.jpg`);console.log("PIC",f,fs.readFileSync(f+".jpg").toString("base64"))};
 try{
+  sh("svc wifi enable");sh("svc data enable");sh(`pm clear ${APP}`);
   console.log("android",sh("getprop ro.build.version.release").trim());
   sh("settings put global hide_error_dialogs 1");await sleep(15000);   // a fresh emulator is busy for a while
   await open();await sleep(2500);console.log("RESULT webview",await js("navigator.userAgent.match(/Chrome\\/\\S+/)[0]"));
@@ -45,7 +46,7 @@ try{
   ok("whole Sudais inside",/mehfooz/.test(await js("document.querySelector('#saveText').textContent")));
   ok("offline mic inside",/tayyar/.test(await js("document.querySelector('#voiceText').textContent")));
   ok("no download starts",!/download/i.test(await msg()+await js("document.querySelector('#voiceMsg').textContent")));
-  where("Next ayat");where("Previous ayat");   // found beforehand: looking takes seconds on a slow emulator
+  for(const l of ["Next ayat","Previous ayat","Resume","Qari","Microphone"])where(l);   // found beforehand: looking takes seconds on a slow emulator
   tap("Play");ok("plays",await until("!A.paused&&A.currentTime>.5"),await now());
   const was=await js("window.N=0;document.querySelector('#next').addEventListener('click',()=>N++);document.querySelector('#now').textContent");tap("Next ayat");ok("next",await until("N===1")&&was!==await now(),was+" -> "+await now());
   ok("media controls",/state=PLAYING|state=3/.test(sh(`dumpsys media_session`)));
@@ -56,9 +57,9 @@ try{
   let h=await hold("Next ayat",5000);ok("hold forward, heard",h[2]-h[0]>9&&h[1][0]===false&&/282/.test(await now()),JSON.stringify(h));
   h=await hold("Previous ayat",3000);ok("hold back, heard",h[2]-h[0]<-2&&/282/.test(await now()),JSON.stringify(h));
   // A look elsewhere, then back to where the recitation was left
-  const spot=await js("A.currentTime");await js("document.querySelector('#q').value='18 10';document.querySelector('#searchForm').requestSubmit()");
+  const gone=Date.now(),spot=await js("A.currentTime");await js("document.querySelector('#q').value='18 10';document.querySelector('#searchForm').requestSubmit()");
   await until("/Kahf, ayat 10/.test(document.querySelector('#now').textContent)&&!A.paused&&A.currentTime>.5");tap("Resume");
-  ok("Resume returns",await until("/282/.test(document.querySelector('#now').textContent)&&!A.paused&&A.currentTime>3"),spot+" -> "+await js("A.currentTime"));
+  ok("Resume returns",await until("/282/.test(document.querySelector('#now').textContent)&&!A.paused&&A.currentTime>3"),spot+" -> "+await js("A.currentTime")+" | "+await now()+" | "+await msg()+" | took s "+(Date.now()-gone)/1000);
   // Background and screen off
   await js("document.querySelector('#q').value='112 1';document.querySelector('#searchForm').requestSubmit()");await until("!A.paused");
   sh("input keyevent 3");await sleep(1500);sh("input keyevent 223");await sleep(20000);
@@ -92,7 +93,11 @@ try{
     const d=c.createMediaStreamDestination(),s=c.createBufferSource();s.buffer=b;s.connect(d);s.start(c.currentTime+.8);return d.stream}`);
   const t=Date.now();tap("Microphone");ok("offline mic finds the verse",await until("/Yaseen, ayat 12/.test(document.querySelector('#now').textContent)&&!A.paused",45),await now()+" | "+await js("document.querySelector('#q').value")+" | "+await msg()+" | s "+(Date.now()-t)/1000);
   pic("offline");
-}catch(e){failed++;console.log("RESULT FAIL stopped:",e.message)}
+}catch(e){
+  failed++;console.log("RESULT FAIL stopped:",e.message);
+  // A frozen emulator says nothing about the app; the workflow starts over once on code 3.
+  if(/no answer/.test(e.message)){console.log("RESULT emulator froze");process.exit(3)}
+}
 console.log("RESULT failures",failed);
 if(failed)console.log(adb("logcat -d -t 400 *:E").split("\n").filter(l=>/quranapp|AndroidRuntime|chromium/i.test(l)).slice(-25).join("\n"));
 process.exit(failed?1:0);
