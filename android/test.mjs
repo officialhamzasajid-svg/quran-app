@@ -2,7 +2,9 @@
 // debugging port only to look at what happened. Needs the debug build installed.
 import {execSync} from "child_process";
 import fs from "fs";
-const adb=c=>execSync("adb "+c,{encoding:"utf8",maxBuffer:5e7}),sh=c=>adb(`shell ${JSON.stringify(c)}`),sleep=ms=>new Promise(f=>setTimeout(f,ms));
+// adb waits for ever on an emulator that has stopped, so every command gets a limit.
+const run=(c,o)=>{try{return execSync("timeout -k 5 60 "+c,{maxBuffer:5e7,...o})}catch(e){throw e.status===124||e.status===137?new Error("no answer "+c.slice(0,60)):e}};
+const adb=c=>run("adb "+c,{encoding:"utf8"}),sh=c=>adb(`shell ${JSON.stringify(c)}`),sleep=ms=>new Promise(f=>setTimeout(f,ms));
 const APP="com.quranapp.tilawat";let ws,n=0;const wait=new Map();let failed=0;
 const ok=(what,good,more="")=>{if(!good)failed++;console.log("RESULT",good?"ok  ":"FAIL",what,more)};
 const send=(method,params={})=>new Promise((f,no)=>{const id=++n;wait.set(id,f);ws.send(JSON.stringify({id,method,params}));setTimeout(()=>no(new Error("no answer "+method)),90000)});
@@ -31,16 +33,19 @@ function where(label){                     // as a screen reader sees it; the ma
         if((g("text").includes(label)||g("content-desc").includes(label))&&/Button/.test(g("class"))){const [a,b,c,d]=g("bounds").match(/\d+/g).map(Number);if(c>a&&d>b)return seen[label]=[(a+c)>>1,(b+d)>>1]}}
       const w=x.match(/text="Wait"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]/);if(w)sh(`input tap ${(+w[1]+ +w[3])>>1} ${(+w[2]+ +w[4])>>1}`);
       why=x.length+" "+[...x.matchAll(/text="([^"]+)"/g)].map(m=>m[1]).join(",").slice(0,300);
-    }catch(e){why=e.message.slice(0,200)}execSync("sleep 1")}
+    }catch(e){why=e.message.slice(0,200);if(/^no answer/.test(why))throw e}execSync("sleep 1")}
   throw new Error("not on screen: "+label+" | "+why);
 }
 const tap=l=>sh(`input tap ${where(l).join(" ")}`);
 const now=()=>js("document.querySelector('#now').textContent"),msg=()=>js("document.querySelector('#msg').textContent");
-const pic=f=>{execSync(`adb exec-out screencap -p > ${f}.png && convert ${f}.png -resize x1000 -quality 45 ${f}.jpg`);console.log("PIC",f,fs.readFileSync(f+".jpg").toString("base64"))};
+const pic=f=>{run(`adb exec-out screencap -p > ${f}.png && convert ${f}.png -resize x1000 -quality 45 ${f}.jpg`);console.log("PIC",f,fs.readFileSync(f+".jpg").toString("base64"))};
 try{
   sh("svc wifi enable");sh("svc data enable");sh(`pm clear ${APP}`);
   console.log("android",sh("getprop ro.build.version.release").trim());
-  sh("settings put global hide_error_dialogs 1");await sleep(15000);   // a fresh emulator is busy for a while
+  sh("settings put global hide_error_dialogs 1");
+  // A fresh emulator is busy, and Play services restarts itself early on: wait until it has stayed up for 45 s.
+  try{sh("pm disable-user --user 0 com.android.vending")}catch{}
+  for(let i=0,same=0,was="";i<48&&same<9;i++){let p="";try{p=sh("pidof com.google.android.gms.persistent").trim()}catch{}same=p&&p===was?same+1:0;was=p;await sleep(5000)}
   await open();await sleep(2500);console.log("RESULT webview",await js("navigator.userAgent.match(/Chrome\\/\\S+/)[0]"));
   ok("opens",/Fatiha, ayat 1/.test(await now()),await now()+" | "+await msg());pic("home");
   ok("whole Sudais inside",/mehfooz/.test(await js("document.querySelector('#saveText').textContent")));
@@ -95,7 +100,7 @@ try{
   pic("offline");
 }catch(e){
   failed++;console.log("RESULT FAIL stopped:",e.message);
-  // A frozen emulator says nothing about the app; the workflow starts over once on code 3.
+  // A frozen emulator says nothing about the app; the workflow starts over on code 3, twice at most.
   // So does Play services updating itself on a new emulator: Android then closes the apps that used it.
   let why="";try{why=sh(`dumpsys activity exit-info ${APP}`)}catch{}
   if(/DEPENDENCY DIED[^]{0,200}com\.google\.android\.gms/.test(why)){console.log("RESULT Play services restarted and took the app with it");process.exit(3)}
