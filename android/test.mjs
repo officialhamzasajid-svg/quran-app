@@ -10,7 +10,8 @@ const ok=(what,good,more="")=>{if(!good)failed++;console.log("RESULT",good?"ok  
 const send=(method,params={})=>new Promise((f,no)=>{const id=++n;wait.set(id,f);ws.send(JSON.stringify({id,method,params}));setTimeout(()=>no(new Error("no answer "+method)),90000)});
 const js=async e=>{const r=await send("Runtime.evaluate",{expression:e,awaitPromise:true,returnByValue:true});if(r.result.exceptionDetails)throw new Error(JSON.stringify(r.result.exceptionDetails).slice(0,400));return r.result.result.value};
 const until=async(e,s=20)=>{for(let i=0;i<s*4;i++){try{if(await js(e))return true}catch{}await sleep(250)}return false};
-const HOOK=`{const O=window.Audio;window.Audio=function(...x){return window.A=new O(...x)}}`;
+const HOOK=`{const O=window.Audio;window.Audio=function(...x){return window.A=new O(...x)}}
+  {const W=Worker;window.Worker=function(...x){const w=new W(...x);if(/wake/.test(x[0])){const t=Date.now();window.EAR=null;w.addEventListener("message",e=>{if(!e.data.hit)EAR=JSON.stringify(e.data)+" after ms "+(Date.now()-t)})}return w}}`;
 async function open(){
   sh(`am start -W -n ${APP}/.MainActivity`);await sleep(3000);
   for(let i=0;i<30;i++)try{
@@ -68,12 +69,12 @@ try{
   // "Suno Quran": the microphone is open only while the recitation plays, also with the screen off
   await js("window.H=0;{const f=quranHear;window.quranHear=b=>{H++;return f(b)}}");sh(`pm grant ${APP} android.permission.RECORD_AUDIO`);
   await js("document.querySelector('#call').click()");ok("calling turned on",await until("/: on/.test(document.querySelector('#callText').textContent)"),await js("document.querySelector('#callText').textContent"));
-  ok("listens while playing",await until("!A.paused&&H>10"),"pieces "+await js("H"));ok("words listener ready",await until("callerOk"));
+  ok("listens while playing",await until("!A.paused&&H>10"),"pieces "+await js("H"));ok("words listener ready",await until("/ready/.test(EAR)",40),String(await js("window.EAR")));
   // One sentence of silence and the two words, given the way the microphone gives them
   const word=fs.readFileSync("android/suno.pcm");await js("window.D=atob('"+word.toString("base64")+"')");
-  const heard=js("new Promise(async f=>{const q=window.quranHear;window.quranHear=()=>{};for(let i=0;i+5120<=D.length;i+=5120){q(btoa(D.slice(i,i+5120)));await new Promise(f=>setTimeout(f,120));if(rec)break}window.quranHear=q;f(!!rec)})");
+  const heard=js("new Promise(async f=>{const on=()=>document.querySelector('#mic').classList.contains('on'),q=window.quranHear;window.quranHear=()=>{};for(let i=0;i+5120<=D.length;i+=5120){q(btoa(D.slice(i,i+5120)));await new Promise(f=>setTimeout(f,120));if(on())break}window.quranHear=q;f(on())})");
   ok("the words stop the recitation and open the mic",await heard&&await js("A.paused"));
-  ok("nothing recited: it goes on",await until("!rec&&!A.paused&&A.currentTime>1",40),await now()+" | "+await msg());
+  ok("nothing recited: it goes on",await until("!document.querySelector('#mic').classList.contains('on')&&!A.paused&&A.currentTime>1",40),await now()+" | "+await msg());
   // Background and screen off
   await js("document.querySelector('#q').value='112 1';document.querySelector('#searchForm').requestSubmit()");await until("!A.paused");
   sh("input keyevent 3");await sleep(1500);sh("input keyevent 223");await sleep(20000);
