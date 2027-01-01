@@ -22,7 +22,7 @@ for(const p of ["RECORD_AUDIO","READ_CONTACTS","CALL_PHONE"])sh(`shell pm grant 
 const perms=sh("shell dumpsys package "+APP);ok("no internet permission",!/android\.permission\.(INTERNET|ACCESS_NETWORK)/.test(perms));
 for(const f of ["sure","which","turned","absent","reply"]){sh(`push test/${f}.pcm /data/local/tmp/${f}.pcm`);sh(`shell "run-as ${APP} mkdir -p files; cat /data/local/tmp/${f}.pcm | run-as ${APP} sh -c 'cat > files/${f}.pcm'"`)}
 const end=()=>{try{sh("shell input keyevent KEYCODE_ENDCALL")}catch(e){}};
-ok("sure name: calls",await say("sure",/SunoCall: calling|FATAL/)&&!/FATAL/.test(log()),(log().match(/sound .*/)||[""])[0]);await sleep(2500);
+ok("sure name: calls",await say("sure",/SunoCall: calling|FATAL/)&&!/FATAL/.test(log()),(log().match(/sound .*/)||[""])[0]+" | "+(log().match(/calling, .*/)||[""])[0]+" | "+(log().match(/model loaded.*/)||[""])[0]);await sleep(2500);
 {const d=sh("shell dumpsys telecom"),j=sh("shell dumpsys activity activities").match(/topResumedActivity.*/)?.[0];ok("the phone's own call screen came",/dialer|telecom|phone/i.test(j||"")||/DIALING|CONNECTING/.test(d),j+" "+call())}
 sh("exec-out screencap -p > call.png",{shell:"/bin/bash"});end();await sleep(1500);
 ok("other word order: calls",await say("turned",/SunoCall: calling|FATAL/));end();await sleep(1500);
@@ -30,6 +30,20 @@ await say("which",/names \d+ in|FATAL/);await sleep(2500);let s=screen();ok("onl
 sh("exec-out screencap -p > ask.png",{shell:"/bin/bash"});
 ok("answered by voice: calls the one chosen",await say("which",/SunoCall: calling|FATAL/,60,"--es reply reply.pcm"));await sleep(2500);{const d=sh("shell dumpsys telecom")+sh("shell dumpsys activity activities");ok("call screen after the answer",/InCallActivity/.test(d))}end();await sleep(1500);
 await say("absent",/names \d+ in|FATAL/);await sleep(2500);s=screen();ok("a name that is not there: no call",!/SunoCall: calling/.test(log()),s);
+// who is calling
+const ring=async(n,secs)=>{sh("logcat -c");sh("emu gsm call "+n);await sleep(secs*1000);const l=log();return l};
+const vol=()=>+(sh("shell dumpsys audio").match(/STREAM_MUSIC:[\s\S]*?streamVolume:\s*(\d+)/)||[])[1];
+{sh("shell am force-stop "+APP);sh(`shell am start -n ${APP}/.MainActivity`);await sleep(2500);
+sh("shell cmd role add-role-holder android.app.role.CALL_SCREENING "+APP);
+sh("shell uiautomator dump /sdcard/u.xml");const m=sh("shell cat /sdcard/u.xml").match(/text="Call aane par[^"]*"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
+ok("the button for the caller's name",!!m);if(m)sh(`shell input tap ${(+m[1]+ +m[3])/2} ${(+m[2]+ +m[4])/2}`);await sleep(1500);ok("caller's name turned on",/naam bolna: on/.test(screen()),screen());
+sh("exec-out screencap -p > teller.png",{shell:"/bin/bash"});
+sh("shell input keyevent HOME");sh("shell am kill "+APP);await sleep(1500);const v0=vol();
+let l=await ring("03001110003",9);ok("incoming: name said, app closed before",/caller: said/.test(l),(l.match(/caller: .*/g)||[]).join(" | "));
+console.log("RESULT audio",sh("logcat -d").split("\n").filter(x=>/hardening|AudioHardening|muted.*(tts|sunocall)|focus.*(tts|sunocall)/i.test(x)).slice(0,6).map(x=>x.slice(30,230)).join(" ## "));
+sh("emu gsm cancel 03001110003");await sleep(3000);ok("media volume put back",vol()===v0,v0+" "+vol());
+l=await ring("03009998887",7);ok("number not in contacts",/caller: said/.test(l));sh("emu gsm cancel 03009998887");await sleep(2500);
+sh("shell cmd audio set-ringer-mode SILENT");l=await ring("03001110003",6);if(/SILENT/.test(sh("shell dumpsys audio").match(/Ringer mode:[\s\S]{0,80}/)?.[0]||""))ok("on silent: not said",!/caller: voice started/.test(l));sh("emu gsm cancel 03001110003");sh("shell cmd audio set-ringer-mode NORMAL");await sleep(2000)}
 sh("shell am force-stop "+APP);sh("logcat -c");sh(`shell am start -n ${APP}/.MainActivity`);await sleep(4000);s=screen();ok("real microphone opens",/Naam bolein/.test(s)&&!/SunoCall: listen|FATAL/.test(log()),s);
 sh("exec-out screencap -p > home.png",{shell:"/bin/bash"});
 ok("fits the screen without a crash",!/FATAL/.test(log()));console.log("RESULT memory",sh("shell dumpsys meminfo "+APP).match(/TOTAL PSS:\s*\d+/)?.[0]);

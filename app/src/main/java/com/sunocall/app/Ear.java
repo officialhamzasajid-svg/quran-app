@@ -3,17 +3,30 @@ package com.sunocall.app;
 import android.annotation.SuppressLint;
 import android.media.*;
 import android.media.audiofx.AcousticEchoCanceler;
+import android.os.SystemClock;
 import java.io.*;
+import java.util.concurrent.*;
+import java.util.function.*;
 
-/** Records until the speaker has finished. The sound stays in memory and is thrown away after use. */
+/**
+ * Records until the speaker has finished. After 0.2 s of quiet the name is already being worked out while the
+ * microphone stays open; if it is clear, that is the end, and if the speaker goes on, it starts again. The sound stays in memory and is thrown away after use.
+ */
 final class Ear {
     static final int RATE = 16000, STEP = 320;               // 20 ms
     private volatile boolean stop;
     void stop() { stop = true; }
+    /** When the last word ended, by SystemClock.elapsedRealtime. */
+    volatile long ended;
 
-    /** What was said, or null: nothing was said in time, or stopped. `test` stands in for the microphone in debug builds. */
+    private static <T> Future<T> give(ExecutorService brain, Function<float[], T> think, short[] all, int from, int to) {
+        float[] x = new float[to - from]; for (int i = 0; i < x.length; i++) x[i] = all[from + i] / 32768f;
+        return brain.submit(() -> think.apply(x));
+    }
+
+    /** What was made of what was said, or null: nothing was said in time, or stopped. `test` stands in for the microphone in debug builds. */
     @SuppressLint("MissingPermission")                       // the caller checks
-    float[] listen(int waitMs, File test, Runnable open) throws IOException {
+    <T> T listen(int waitMs, File test, Runnable open, ExecutorService brain, Function<float[], T> think, Predicate<T> sure, Runnable drop) throws Exception {
         AudioRecord mic = null; AcousticEchoCanceler echo = null; InputStream in = null;
         try {
             if (test != null) in = new BufferedInputStream(new FileInputStream(test));
@@ -28,10 +41,12 @@ final class Ear {
             }
             open.run();
             short[] all = new short[RATE * 15]; int n = 0, loud = 0, quiet = 0, begin = -1; double floor = -1; byte[] raw = new byte[STEP * 2];
+            Future<T> idea = null; int more = 0; long tick = SystemClock.elapsedRealtime();
             while (!stop && n + STEP <= all.length) {
                 if (in != null) {
                     int got = 0; while (got < raw.length) { int r = in.read(raw, got, raw.length - got); if (r < 0) break; got += r; }
                     if (got < raw.length) break;
+                    SystemClock.sleep(Math.max(0, (tick += 20) - SystemClock.elapsedRealtime()));  // as slowly as a microphone
                     for (int i = 0; i < STEP; i++) all[n + i] = (short) (raw[2 * i] & 255 | raw[2 * i + 1] << 8);
                 } else {
                     int got = 0; while (got < STEP && !stop) { int r = mic.read(all, n + got, STEP - got); if (r <= 0) throw new IOException("mic"); got += r; }
@@ -41,14 +56,17 @@ final class Ear {
                 if (n <= STEP * 3) continue;                 // the click of the microphone opening
                 floor = floor < 0 ? e : e < floor ? floor * .8 + e * .2 : floor * 1.004;
                 floor = Math.min(floor, 1500);
-                if (e > Math.max(floor * 3, 90)) { loud++; quiet = 0; } else { quiet++; if (begin < 0 && quiet > 8) loud = 0; }
+                if (e > Math.max(floor * 3, 90)) { loud++; quiet = 0; more++; ended = SystemClock.elapsedRealtime(); } else { quiet++; if (begin < 0 && quiet > 8) loud = 0; }
                 if (begin < 0 && loud >= 6) begin = Math.max(0, n - STEP * 30);
                 if (begin < 0 && n > waitMs * (RATE / 1000)) return null;
-                if (begin >= 0 && (quiet >= 35 || n - begin > RATE * 7)) break;  // 0.7 s of quiet
+                if (begin < 0) continue;
+                if (idea != null && more >= 3) { idea.cancel(false); drop.run(); idea = null; }   // not finished speaking after all
+                if (idea == null && quiet >= 10) { idea = give(brain, think, all, begin, n); more = 0; }
+                if (idea != null && quiet >= 12 && idea.isDone()) { T t = idea.get(); if (sure.test(t)) return t; }
+                if (quiet >= 35 || n - begin > RATE * 7) break;                                   // 0.7 s of quiet
             }
-            if (stop || begin < 0) return null;
-            float[] x = new float[n - begin]; for (int i = 0; i < x.length; i++) x[i] = all[begin + i] / 32768f;
-            return x;
+            if (stop || begin < 0) { if (idea != null) drop.run(); return null; }
+            return (idea != null ? idea : give(brain, think, all, begin, n)).get();
         } finally {
             if (echo != null) echo.release();
             if (mic != null) { try { mic.stop(); } catch (IllegalStateException e) { /* never started */ } mic.release(); }

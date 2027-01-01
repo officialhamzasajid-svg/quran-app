@@ -26,13 +26,19 @@ final class Model {
             session = env.createSession(in.getChannel().map(FileChannel.MapMode.READ_ONLY, f.getStartOffset(), f.getLength()), o);
         }
     }
+    private volatile OrtSession.RunOptions now;
+    /** Gives up on what is being worked out. */
+    void drop() { OrtSession.RunOptions r = now; if (r != null) try { r.setTerminate(true); } catch (Exception e) { /* just finished */ } }
+    /** The first run is slow; this gets it over with before anything is said. */
+    void warm() throws OrtException { float[] x = new float[RATE]; java.util.Random r = new java.util.Random(1); for (int i = 0; i < x.length; i++) x[i] = (float) r.nextGaussian(); run(x); }
+    private static final int RATE = 16000;
     synchronized float[][] run(float[] x) throws OrtException {
         double m = 0, s = 0; for (float v : x) m += v; m /= x.length;
         for (float v : x) s += (v - m) * (v - m); s = Math.sqrt(s / x.length) + 1e-7;
         int pad = 4000; FloatBuffer b = ByteBuffer.allocateDirect((x.length + 2 * pad) * 4).order(ByteOrder.nativeOrder()).asFloatBuffer();
         for (int i = 0; i < x.length; i++) b.put(pad + i, (float) ((x[i] - m) / s));
-        try (OnnxTensor t = OnnxTensor.createTensor(env, b, new long[]{1, x.length + 2 * pad}); OrtSession.Result r = session.run(Map.of(session.getInputNames().iterator().next(), t))) {
+        try (OnnxTensor t = OnnxTensor.createTensor(env, b, new long[]{1, x.length + 2 * pad}); OrtSession.RunOptions o = now = new OrtSession.RunOptions(); OrtSession.Result r = session.run(Map.of(session.getInputNames().iterator().next(), t), o)) {
             return ((float[][][]) r.get(0).getValue())[0];
-        }
+        } finally { now = null; }
     }
 }
