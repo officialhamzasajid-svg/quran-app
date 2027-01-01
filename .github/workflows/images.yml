@@ -1,0 +1,8 @@
+name: Android images
+on: {push: {branches: [claude/android-images]}}
+permissions: {contents: read}
+jobs:
+  list:
+    runs-on: ubuntu-latest
+    steps:
+      - run: $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --list --channel=3 2>/dev/null | grep -E 'system-images;android-(3[1-9]|4|[A-Z])[^|]*x86_64' | awk '{print "IMG",$1}' | sort -u
