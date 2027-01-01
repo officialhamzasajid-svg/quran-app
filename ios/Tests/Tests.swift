@@ -32,4 +32,11 @@ final class Tests: XCTestCase {
         }
         sleep(16); shot("5 mic"); print("RESULT texts:", app.staticTexts.allElementsBoundByIndex.map(\.label))
     }
+
+    func testOffline() {
+        app.launch()
+        XCTAssert(button("Agli ayat").waitForExistence(timeout: 40)); sleep(2); print("RESULT offline open:", heading())
+        button("Play").tap(); sleep(3); print("RESULT offline playing:", button("Pause").exists, heading())
+        button("Agli ayat").tap(); sleep(3); print("RESULT offline next:", button("Pause").exists, heading(), app.staticTexts.allElementsBoundByIndex.map(\.label))
+    }
 }

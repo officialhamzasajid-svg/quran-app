@@ -1,9 +1,9 @@
 name: iPhone app
 on:
   workflow_dispatch:
-  push: {branches: [main], paths: ["ios/**", ".github/workflows/iphone.yml"]}
-permissions: {contents: write}
-concurrency: {group: iphone, cancel-in-progress: true}
+  push: {branches: [claude/iphone-check]}
+permissions: {contents: read}
+concurrency: {group: iphone-check, cancel-in-progress: true}
 jobs:
   build:
     runs-on: macos-latest
@@ -11,24 +11,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: brew install xcodegen && cd ios && xcodegen
-      - name: Build for iPhone
-        run: |
-          cd ios
-          xcodebuild -project Quran.xcodeproj -scheme Quran -configuration Release -sdk iphoneos -destination generic/platform=iOS -derivedDataPath out CURRENT_PROJECT_VERSION=${{ github.run_number }} build -quiet
-          mkdir Payload && cp -R out/Build/Products/Release-iphoneos/Quran.app Payload/ && zip -qry ../Quran.ipa Payload
-          ls -l Payload/Quran.app ../Quran.ipa && plutil -p Payload/Quran.app/Info.plist && lipo -info Payload/Quran.app/Quran
-      - name: Test on a simulated iPhone
+      - name: Test
         run: |
           cd ios
           id=$(xcrun simctl list devices available -j | python3 -c 'import json,sys;d=json.load(sys.stdin)["devices"];print([x["udid"] for k in sorted(d) if "iOS" in k for x in d[k] if x["name"].startswith("iPhone")][-1])')
-          xcodebuild -project Quran.xcodeproj -scheme Quran -destination id=$id -derivedDataPath sim -resultBundlePath test.xcresult CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- test 2>&1 | tee test.log | grep -E 'RESULT|error|passed|failed|Executed' || true
-          xcrun xcresulttool export attachments --path test.xcresult --output-path shots || true
-          ! grep -q 'TEST FAILED\|BUILD FAILED\|Testing failed' test.log
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: {name: shots, path: ios/shots}
-      - name: Publish the app file
-        env: {GH_TOKEN: "${{ github.token }}"}
-        run: |
-          gh release view iphone >/dev/null 2>&1 || gh release create iphone --title "Quran iPhone app" --notes "Sideloadly ya SideStore se iPhone mein install karein."
-          gh release upload iphone Quran.ipa --clobber
+          t() { xcodebuild -project Quran.xcodeproj -scheme Quran -destination id=$id -derivedDataPath sim CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- "$@" 2>&1 | grep -E 'RESULT|error|passed|failed|Executed' | cut -c1-600; }
+          pic() { xcrun simctl io $id screenshot $1.png >/dev/null 2>&1; sips -Z 1000 -s format jpeg -s formatOptions 45 $1.png --out $1.jpg >/dev/null; echo "PIC $1 $(base64 -i $1.jpg | tr -d '\n')"; }
+          t test -resultBundlePath a.xcresult -only-testing:QuranTests/Tests/testListening
+          xcrun simctl launch $id com.quranapp.tilawat; sleep 8; pic home
+          xcrun simctl terminate $id com.quranapp.tilawat
+          for h in officialhamzasajid-svg.github.io everyayah.com www.everyayah.com; do printf "127.0.0.1 $h\n::1 $h\n" | sudo tee -a /etc/hosts >/dev/null; done
+          sudo dscacheutil -flushcache; sudo killall -HUP mDNSResponder; sleep 3
+          curl -sS -m 8 -o /dev/null https://officialhamzasajid-svg.github.io/quran-app/ && echo STILL-ONLINE || echo BLOCKED
+          t test-without-building -resultBundlePath b.xcresult -only-testing:QuranTests/Tests/testOffline
+          xcrun simctl launch $id com.quranapp.tilawat; sleep 6; pic offline
