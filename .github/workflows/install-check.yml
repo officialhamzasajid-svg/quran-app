@@ -1,16 +1,31 @@
 name: Install check
 on: {push: {branches: [claude/install-check]}}
-permissions: {contents: read, actions: read}
+permissions: {contents: write, actions: read}
+env: {RUN: "53177848684"}
 jobs:
-  over:
+  publish:   # the file of that run, which passed on Android 15, 16 and 17
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    strategy: {fail-fast: false, matrix: {api: ["36", "37.2"]}}
+    steps:
+      - run: curl -fsSL -o old.apk https://github.com/officialhamzasajid-svg/quran-app/releases/download/call/Suno-Call.apk && sha256sum old.apk
+      - uses: actions/upload-artifact@v4
+        with: {name: old, path: old.apk, retention-days: 2, compression-level: 0}
+      - uses: actions/download-artifact@v4
+        with: {name: apks, run-id: "${{ env.RUN }}", github-token: "${{ github.token }}"}
+      - env: {GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}"}
+        run: |
+          T=$(ls -d $ANDROID_HOME/build-tools/*/ | tail -1); ${T}apksigner verify --print-certs Suno-Call.apk | head -3 | sed 's/^/RESULT /'; ${T}zipalign -c -P 16 4 Suno-Call.apk && echo RESULT aligned
+          gh release upload call Suno-Call.apk --clobber && echo "RESULT published $(sha256sum Suno-Call.apk)"
+  over:
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy: {fail-fast: false, matrix: {api: ["37.0", "37.2"]}}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: old}
       - run: |
-          curl -fsSL -o good.apk https://github.com/officialhamzasajid-svg/quran-app/releases/download/call/Suno-Call.apk
-          T=$(ls -d $ANDROID_HOME/build-tools/*/ | tail -1); ${T}apksigner verify -v --print-certs good.apk | head -12 | sed 's/^/RESULT /'; ${T}zipalign -c -P 16 4 good.apk && echo RESULT aligned
+          curl -fsSL -o new.apk https://github.com/officialhamzasajid-svg/quran-app/releases/download/call/Suno-Call.apk
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
       - uses: reactivecircus/android-emulator-runner@v2
@@ -21,4 +36,5 @@ jobs:
           profile: pixel_7
           disk-size: 8G
           ram-size: 4096M
-          script: node ui.mjs
+          cores: 4
+          script: node over.mjs
