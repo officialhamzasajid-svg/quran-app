@@ -47,9 +47,9 @@ public class PlayService extends Service {
         Notification n = new Notification.Builder(this, "play").setSmallIcon(R.drawable.play).setContentTitle(title).setContentText(by)
             .setContentIntent(PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE))
             .setVisibility(Notification.VISIBILITY_PUBLIC).setOngoing(playing)
-            .addAction(button(R.drawable.previous, "Pichli ayat", "previous"))
+            .addAction(button(R.drawable.previous, "Previous ayat", "previous"))
             .addAction(playing ? button(R.drawable.pause, "Pause", "pause") : button(R.drawable.play, "Play", "play"))
-            .addAction(button(R.drawable.next, "Agli ayat", "next"))
+            .addAction(button(R.drawable.next, "Next ayat", "next"))
             .setStyle(new Notification.MediaStyle().setMediaSession(session.getSessionToken()).setShowActionsInCompactView(0, 1, 2)).build();
         if (!up) { startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK); up = true; }
         else getSystemService(NotificationManager.class).notify(1, n);

@@ -158,6 +158,39 @@ if(droid)window.quranControl=k=>{
   if(k==="next")step(1);else if(k==="previous")step(-1);else if((k==="play")!==wanted)toggle();
 };
 
+/* ---- Resume: back to where the recitation was left ---- */
+// "here" is the last spot heard. Choosing another place keeps the old spot in "left" until the new
+// place has been listened to for a minute, so a short look elsewhere never loses it.
+let here=saved&&{...saved},left=store.get("quran.left",null),fresh=0,seen=0,wrote=0,aim=null;
+const setLeft=x=>{left=x;store.set("quran.left",x);showResume()};
+function showResume(){
+  const p=left||here||{s,a};
+  $("resume").setAttribute("aria-label",`Resume, ${name(p.s,p.a)} se`);
+}
+audio.addEventListener("timeupdate",()=>{
+  if(rec||audio.loop||cueing()||!wanted||bism||aim)return;
+  const t=audio.currentTime,d=t-seen;seen=t;if(d>0&&d<5)fresh+=d;
+  const moved=!here||here.s!==s||here.a!==a;
+  here={s,a,t,q:qari};
+  if(left&&fresh>60)setLeft(null);
+  if(moved||Math.abs(t-wrote)>3){wrote=t;store.set("quran.place",here);showResume()}
+});
+// Opening a verse part way: wait until the player knows its length.
+audio.addEventListener("loadedmetadata",()=>{
+  if(!aim||audio.loop||cueing())return;
+  if(aim.turn===turns&&aim.t<audio.duration-1)audio.currentTime=aim.t;
+  aim=null;
+});
+function leave(){if(!left&&here)setLeft(here);fresh=0}
+$("resume").onclick=()=>{
+  const p=left||here||{s,a};
+  if(!left&&wanted)return say("Tilawat pehle hi wahin se chal rahi hai.");
+  here=p;fresh=0;setLeft(null);
+  const t=p.q===qari&&p.t>2?p.t-1:0;            // a second early, to catch the thread
+  jump(p.s,p.a,t?false:undefined);
+  if(t)aim={turn:turns,t};
+};
+
 /* ---- hold Next or Previous to move inside the verse ---- */
 // Like the cue button on a CD player: short pieces are heard while the place moves about five
 // times faster than the clock, either way. The pieces are cut from the verse into one small
@@ -271,7 +304,7 @@ function drawLists(){
 }
 function open(menu,focus){if(rec)rec.cancel();$(menu).showModal();$(menu).scrollTop=0;$(focus).focus()}
 function closeAll(){for(const d of document.querySelectorAll("dialog[open]"))d.close()}
-function playFrom(s,a){closeAll();$("next").focus();jump(s,a)}
+function playFrom(s,a){leave();closeAll();$("next").focus();jump(s,a)}
 $("openSurah").onclick=()=>open("surahMenu","surahHead");
 $("openPara").onclick=()=>open("paraMenu","paraHead");
 $("openQari").onclick=()=>{showSave();open("qariMenu","qariHead")};
@@ -543,5 +576,5 @@ document.addEventListener("click",e=>{
   if(e.target!==b&&e.target.className==="tap"&&b.type==="submit")b.form.requestSubmit();
 });
 
-applySpeed();drawLists();drawChoices();show();showSave();
+applySpeed();drawLists();drawChoices();show();showSave();showResume();
 }

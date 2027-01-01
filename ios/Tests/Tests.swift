@@ -8,12 +8,12 @@ final class Tests: XCTestCase {
 
     func testListening() {
         app.launch()
-        XCTAssert(button("Agli ayat").waitForExistence(timeout: 60)); sleep(3); shot("1 home")
+        XCTAssert(button("Next ayat").waitForExistence(timeout: 60)); sleep(3); shot("1 home")
         print("RESULT start:", heading())
         button("Play").tap()
         XCTAssert(button("Pause").waitForExistence(timeout: 20)); print("RESULT playing:", heading()); shot("2 playing")
-        button("Agli ayat").tap(); sleep(2); print("RESULT after next:", heading())
-        button("Agli ayat").press(forDuration: 2); sleep(1); print("RESULT after hold:", heading()); shot("3 hold")
+        button("Next ayat").tap(); sleep(2); print("RESULT after next:", heading())
+        button("Next ayat").press(forDuration: 2); sleep(1); print("RESULT after hold:", heading()); shot("3 hold")
         if button("Pause").exists { button("Pause").tap() }
         button("Qari").tap()
         XCTAssert(button("Offline mic tayyar").waitForExistence(timeout: 150)); print("RESULT offline mic ready"); shot("4 qari")
@@ -21,7 +21,7 @@ final class Tests: XCTestCase {
 
     func testMicrophone() {
         app.launch()
-        XCTAssert(button("Agli ayat").waitForExistence(timeout: 60)); sleep(3)
+        XCTAssert(button("Next ayat").waitForExistence(timeout: 60)); sleep(3)
         print("RESULT buttons:", app.buttons.allElementsBoundByIndex.map(\.label))
         button("Mic").tap()
         let board = XCUIApplication(bundleIdentifier: "com.apple.springboard")

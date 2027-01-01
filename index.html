@@ -9,7 +9,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.png">
 <link rel="apple-touch-icon" href="icon.png">
-<link rel="stylesheet" href="style.css?v=17">
+<link rel="stylesheet" href="style.css?v=18">
 </head>
 <body>
 <h1 class="vh">Quran Tilawat</h1>
@@ -26,6 +26,7 @@
 </button>
 <div id="options">
   <button type="button" id="openSpeed"><span id="speedText"></span></button>
+  <button type="button" id="resume">Resume</button>
   <button type="button" id="openQari">Qari</button>
 </div>
 
@@ -36,9 +37,9 @@
 </main>
 
 <section id="player" aria-label="Player">
-  <button type="button" id="prev"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 4v16L8 12zM4 4h3v16H4z"/></svg>Pichli ayat</button>
+  <button type="button" id="prev" aria-label="Previous ayat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 4v16L8 12zM4 4h3v16H4z"/></svg>Previous</button>
   <button type="button" id="play"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="playIcon"/></svg><span id="playText">Play</span></button>
-  <button type="button" id="next"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v16l12-8zM17 4h3v16h-3z"/></svg>Agli ayat</button>
+  <button type="button" id="next" aria-label="Next ayat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v16l12-8zM17 4h3v16h-3z"/></svg>Next</button>
 </section>
 
 <dialog id="surahMenu" aria-labelledby="surahHead">
@@ -76,8 +77,8 @@
   <ul id="resultList"></ul>
 </dialog>
 
-<script src="data.js?v=17"></script>
-<script src="search.js?v=17"></script>
-<script src="app.js?v=17"></script>
+<script src="data.js?v=18"></script>
+<script src="search.js?v=18"></script>
+<script src="app.js?v=18"></script>
 </body>
 </html>

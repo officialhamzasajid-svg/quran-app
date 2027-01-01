@@ -45,16 +45,20 @@ try{
   ok("whole Sudais inside",/mehfooz/.test(await js("document.querySelector('#saveText').textContent")));
   ok("offline mic inside",/tayyar/.test(await js("document.querySelector('#voiceText').textContent")));
   ok("no download starts",!/download/i.test(await msg()+await js("document.querySelector('#voiceMsg').textContent")));
-  where("Agli ayat");where("Pichli ayat");   // found beforehand: looking takes seconds on a slow emulator
+  where("Next ayat");where("Previous ayat");   // found beforehand: looking takes seconds on a slow emulator
   tap("Play");ok("plays",await until("!A.paused&&A.currentTime>.5"),await now());
-  const was=await js("window.N=0;document.querySelector('#next').addEventListener('click',()=>N++);document.querySelector('#now').textContent");tap("Agli ayat");ok("next",await until("N===1")&&was!==await now(),was+" -> "+await now());
+  const was=await js("window.N=0;document.querySelector('#next').addEventListener('click',()=>N++);document.querySelector('#now').textContent");tap("Next ayat");ok("next",await until("N===1")&&was!==await now(),was+" -> "+await now());
   ok("media controls",/state=PLAYING|state=3/.test(sh(`dumpsys media_session`)));
   await js("document.querySelector('#q').value='2 282';document.querySelector('#searchForm').requestSubmit()");
   ok("search 2 282",await until("/Baqarah, ayat 282/.test(document.querySelector('#now').textContent)&&!A.paused&&A.currentTime>2"));
   const hold=async(l,ms)=>{const [x,y]=where(l),t=await js("A.currentTime");let live=null;const p=sleep(1700).then(async()=>live=await js("[A.paused,A.duration,A.currentTime]"));
     const run=new Promise(f=>import("child_process").then(c=>c.exec(`adb shell input swipe ${x} ${y} ${x} ${y} ${ms}`,f)));await Promise.all([p,run]);await sleep(700);return [t,live,await js("A.currentTime")]};
-  let h=await hold("Agli ayat",5000);ok("hold forward, heard",h[2]-h[0]>9&&h[1][0]===false&&/282/.test(await now()),JSON.stringify(h));
-  h=await hold("Pichli ayat",3000);ok("hold back, heard",h[2]-h[0]<-2&&/282/.test(await now()),JSON.stringify(h));
+  let h=await hold("Next ayat",5000);ok("hold forward, heard",h[2]-h[0]>9&&h[1][0]===false&&/282/.test(await now()),JSON.stringify(h));
+  h=await hold("Previous ayat",3000);ok("hold back, heard",h[2]-h[0]<-2&&/282/.test(await now()),JSON.stringify(h));
+  // A look elsewhere, then back to where the recitation was left
+  const spot=await js("A.currentTime");await js("document.querySelector('#q').value='18 10';document.querySelector('#searchForm').requestSubmit()");
+  await until("/Kahf, ayat 10/.test(document.querySelector('#now').textContent)&&!A.paused&&A.currentTime>.5");tap("Resume");
+  ok("Resume returns",await until("/282/.test(document.querySelector('#now').textContent)&&!A.paused&&A.currentTime>3"),spot+" -> "+await js("A.currentTime"));
   // Background and screen off
   await js("document.querySelector('#q').value='112 1';document.querySelector('#searchForm').requestSubmit()");await until("!A.paused");
   sh("input keyevent 3");await sleep(1500);sh("input keyevent 223");await sleep(20000);
