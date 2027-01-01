@@ -4,3 +4,8 @@ ios/out
 ios/sim
 ios/Payload
 *.ipa
+android/bundle
+android/all.zip
+android/.gradle
+android/**/build
+*.apk

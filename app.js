@@ -1,6 +1,7 @@
 {
 const $=id=>document.getElementById(id);
 const shell=window.webkit?.messageHandlers?.tap;   // set inside the iPhone app (ios/)
+const droid=window.QuranApp;                          // set inside the Android app (android/)
 const store={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
 // A modal hides the page behind it from VoiceOver, so messages go inside an open search.
 let sayTimer;
@@ -34,9 +35,12 @@ const dbReady=(async()=>{
   for(const k of await wrap(db.transaction("verses").objectStore("verses").getAllKeys()))kept.add(k);
   return db;
 })();
+// The Android app carries one reciter whole; its shell answers these addresses from the app itself.
+const PACKED=droid?.packed();
+if(PACKED)COUNTS.forEach((n,i)=>{for(let j=1;j<=n;j++)kept.add(`${PACKED}/${pad(i+1)}${pad(j)}.mp3`)});
 dbReady.catch(()=>{});
 const keyOf=u=>u.split("/data/")[1];
-const readSaved=async k=>new Blob([await wrap((await dbReady).transaction("verses").objectStore("verses").get(k))],{type:"audio/mpeg"});
+const readSaved=async k=>PACKED&&k.startsWith(PACKED+"/")?(await fetch("https://everyayah.com/data/"+k)).blob():new Blob([await wrap((await dbReady).transaction("verses").objectStore("verses").get(k))],{type:"audio/mpeg"});
 const writeSaved=async(k,buf)=>{
   const t=(await dbReady).transaction("verses","readwrite");t.objectStore("verses").put(buf,k);
   await new Promise((ok,no)=>{t.oncomplete=ok;t.onabort=t.onerror=()=>no(t.error||new Error("write"))});
@@ -143,10 +147,16 @@ function show(){
     navigator.mediaSession.metadata=new MediaMetadata({title:t,artist:QARIS.find(q=>q[0]===qari)[1],album:"Quran Tilawat",artwork:[{src:"icon.png",sizes:"512x512",type:"image/png"}]});
     navigator.mediaSession.playbackState=wanted?"playing":"paused";
   }
+  droid?.state(wanted,$("now").textContent,QARIS.find(q=>q[0]===qari)[1]);
 }
 if("mediaSession" in navigator)for(const [k,f] of [["play",()=>wanted||toggle()],["pause",()=>wanted&&toggle()],["nexttrack",()=>step(1)],["previoustrack",()=>step(-1)]])try{navigator.mediaSession.setActionHandler(k,f)}catch{}
 
 $("play").onclick=toggle;
+// Lock screen, headset and Back button of the Android app.
+if(droid)window.quranControl=k=>{
+  if(k==="back"){const d=document.querySelector("dialog[open]");if(d)closeAll();return !!d}
+  if(k==="next")step(1);else if(k==="previous")step(-1);else if((k==="play")!==wanted)toggle();
+};
 
 /* ---- hold Next or Previous to move inside the verse ---- */
 // Like the cue button on a CD player: short pieces are heard while the place moves about five
@@ -294,15 +304,29 @@ $("searchForm").onsubmit=e=>{e.preventDefault();search($("q").value)};
 /* ---- voice ---- */
 // iOS cannot hear while the page holds the speaker, so the player lets go of the sound
 // completely before listening starts, and nothing is played or spoken during it.
-const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-const NO_MIC=shell?"Mic ki ijazat nahi mili. iPhone ki Settings mein Quran app ko Microphone ki ijazat dein.":"Mic ki ijazat nahi mili. Safari ki settings mein is site ko Microphone ki ijazat dein.";
+// Android's web view has no recogniser of its own; the app lends the phone's.
+class DroidSR{
+  start(){
+    window.quranVoice=(kind,x)=>{
+      if(kind==="sound")this.onsoundstart?.();
+      else if(kind==="text")this.onresult?.({results:[[{transcript:x}]]});
+      else if(kind==="error")this.onerror?.({error:x});
+      else this.onend?.();
+    };
+    droid.listen();
+  }
+  stop(){droid.stopListening()}
+  abort(){window.quranVoice=()=>{};droid.cancelListening()}
+}
+const SR=droid?DroidSR:window.SpeechRecognition||window.webkitSpeechRecognition;
+const NO_MIC=droid?"Mic ki ijazat nahi mili. Phone ki Settings mein Quran app ko Microphone ki ijazat dein.":shell?"Mic ki ijazat nahi mili. iPhone ki Settings mein Quran app ko Microphone ki ijazat dein.":"Mic ki ijazat nahi mili. Safari ki settings mein is site ko Microphone ki ijazat dein.";
 const KEYBOARD="Is ke bajaye Search khol kar Arabic keyboard ka mic istemal karein.";
 const session=t=>{try{if(navigator.audioSession)navigator.audioSession.type=t}catch{}};
 session("playback");
 // Without internet the phone does the listening itself (voice/worker.js). Both big files it needs
 // are fetched once, in the background, and stay in their own cache across updates of the app.
 const VOICE=[["voice/ort.wasm",14848852],["voice/model.onnx",18850806]];
-let voiceHere=false,voiceBusy=false,voicePc=0,voiceWhy="";
+let voiceHere=!!droid,voiceBusy=false,voicePc=0,voiceWhy="";
 // On the main page only until it is done; always in the Qari menu.
 function showVoice(){
   const t=voiceHere?"Offline mic tayyar hai":voiceBusy?`Offline mic download ho raha hai, ${voicePc} percent`
@@ -346,7 +370,7 @@ async function getVoice(asked){
   }finally{voiceBusy=false;showVoice()}
 }
 $("getVoice").onclick=()=>voiceHere||voiceBusy?say($("voiceText").textContent):getVoice(true);
-getVoice();addEventListener("online",()=>getVoice());
+if(voiceHere)showVoice();else getVoice();addEventListener("online",()=>getVoice());
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)getVoice()});
 
 function quietDown(){
@@ -410,7 +434,7 @@ function listen(){
     if(done)return;finish();
     const t=heard.trim();
     if(t){$("q").value=t;return setTimeout(()=>search(t,true),250)}
-    if(voiceHere&&(["network","service-not-allowed","language-not-supported"].includes(err)||shell&&err==="not-allowed"))return listenHere();
+    if(voiceHere&&(["network","service-not-allowed","language-not-supported"].includes(err)||(shell||droid)&&err==="not-allowed"))return listenHere();
     say(err==="not-allowed"?NO_MIC
       :err==="service-not-allowed"?"iPhone ki awaaz pehchanne wali service band hai. Settings, General, Keyboard mein Enable Dictation chalu karein, aur app ko Safari mein kholein."
       :err==="network"?"Internet ki wajah se awaaz nahi pehchani gayi. Dobara koshish karein."
@@ -454,8 +478,8 @@ function showSave(){
   const t=n>=TOTAL?"Poora Quran phone mein mehfooz hai":saving?`Download ${pc} percent. Rokne ke liye dabayein`:n?`Download jari rakhein, ${pc} percent ho gaya`:`Poora Quran download karein, ${QARIS.find(q=>q[0]===qari)[2]} MB`;
   if($("saveText").textContent!==t)$("saveText").textContent=t;
 }
-const awake=async()=>{try{if(saving&&!document.hidden)lock=await navigator.wakeLock?.request("screen")}catch{}};
-function stopSave(){saving=false;run++;lock?.release?.().catch(()=>{});lock=null;showSave()}
+const awake=async()=>{try{if(saving&&!document.hidden)lock=await navigator.wakeLock?.request("screen")}catch{}droid?.keepOn(saving)};
+function stopSave(){saving=false;droid?.keepOn(false);run++;lock?.release?.().catch(()=>{});lock=null;showSave()}
 async function save(quiet){
   if(saving)return;
   try{await dbReady}catch{return quiet||say("Is browser mein phone par mehfooz karna mumkin nahi. Private tab ho to aam tab mein kholein.")}
@@ -488,7 +512,7 @@ async function save(quiet){
 }
 // The chosen reciter downloads by itself unless the listener stopped it. Spoken only the first time.
 const resume=()=>{
-  const st=auto()[qari];if(document.hidden||!navigator.onLine||st===false)return;
+  const st=auto()[qari];if(droid&&st!==true||document.hidden||!navigator.onLine||st===false)return;
   save(st===true);
 };
 $("save").onclick=()=>{if(saving){stopSave();setAuto(qari,false);say("Download ruk gaya. Jitna ho chuka woh mehfooz hai.")}else save(false)};
@@ -501,7 +525,7 @@ if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(
 // Safari has no vibration API, but an iPhone taps when a finger flips a switch control. So every
 // button carries an invisible switch over its face. Flipping one from script gives no tap.
 function addTaps(){
-  if(shell)return;
+  if(shell||droid)return;
   for(const b of document.querySelectorAll("button:not(:has(>.tap))")){
     const t=document.createElement("input");
     t.type="checkbox";t.setAttribute("switch","");t.className="tap";t.tabIndex=-1;t.setAttribute("aria-hidden","true");
@@ -513,7 +537,7 @@ addTaps();
 document.addEventListener("focusin",e=>{if(e.target.className==="tap")e.target.parentElement.focus({preventScroll:true})});
 document.addEventListener("click",e=>{
   const b=e.target.closest?.("button");if(!b)return;
-  shell?shell.postMessage(1):navigator.vibrate?.(15);
+  shell?shell.postMessage(1):droid?droid.tap():navigator.vibrate?.(15);
   // The switch takes the tap, so the browser no longer submits the form for us.
   if(e.target!==b&&e.target.className==="tap"&&b.type==="submit")b.form.requestSubmit();
 });

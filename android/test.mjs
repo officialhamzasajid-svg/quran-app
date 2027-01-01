@@ -1,0 +1,78 @@
+// Uses the app on an emulator the way a listener does: real taps through adb, and the web view's
+// debugging port only to look at what happened. Needs the debug build installed.
+import {execSync} from "child_process";
+import fs from "fs";
+const adb=c=>execSync("adb "+c,{encoding:"utf8",maxBuffer:5e7}),sh=c=>adb(`shell ${JSON.stringify(c)}`),sleep=ms=>new Promise(f=>setTimeout(f,ms));
+const APP="com.quranapp.tilawat";let ws,n=0;const wait=new Map();let failed=0;
+const ok=(what,good,more="")=>{if(!good)failed++;console.log("RESULT",good?"ok  ":"FAIL",what,more)};
+const send=(method,params={})=>new Promise((f,no)=>{const id=++n;wait.set(id,f);ws.send(JSON.stringify({id,method,params}));setTimeout(()=>no(new Error("no answer "+method)),40000)});
+const js=async e=>{const r=await send("Runtime.evaluate",{expression:e,awaitPromise:true,returnByValue:true});if(r.result.exceptionDetails)throw new Error(JSON.stringify(r.result.exceptionDetails).slice(0,400));return r.result.result.value};
+const until=async(e,s=20)=>{for(let i=0;i<s*4;i++){try{if(await js(e))return true}catch{}await sleep(250)}return false};
+const HOOK=`{const O=window.Audio;window.Audio=function(...x){return window.A=new O(...x)}}`;
+async function open(){
+  sh(`am start -W -n ${APP}/.MainActivity`);await sleep(3000);
+  for(let i=0;i<30;i++)try{
+    const pid=sh(`pidof ${APP}`).trim();adb(`forward tcp:9333 localabstract:webview_devtools_remote_${pid}`);
+    const t=(await(await fetch("http://127.0.0.1:9333/json")).json()).find(x=>x.type==="page"&&x.url.includes("quran-app"));
+    ws=new WebSocket(t.webSocketDebuggerUrl);await new Promise((f,no)=>{ws.onopen=f;ws.onerror=no});
+    ws.onmessage=m=>{const d=JSON.parse(m.data);if(d.id){wait.get(d.id)?.(d);wait.delete(d.id)}else if(d.method==="Runtime.exceptionThrown")console.log("PAGE ERROR",JSON.stringify(d.params).slice(0,300))};
+    await send("Runtime.enable");await send("Page.enable");
+    await send("Page.addScriptToEvaluateOnNewDocument",{source:HOOK});await send("Page.reload");await sleep(1500);
+    if(await until("!!window.A&&document.querySelector('#now').textContent.length>3"))return;
+  }catch(e){if(i===29)throw e;await sleep(1000)}
+}
+function where(label){                     // as a screen reader sees it
+  for(let i=0;i<6;i++){
+    try{sh("uiautomator dump /sdcard/u.xml");const x=sh("cat /sdcard/u.xml");
+      for(const m of x.matchAll(/<node [^>]*>/g)){const g=k=>m[0].match(new RegExp(` ${k}="([^"]*)"`))?.[1]||"";
+        if((g("text").includes(label)||g("content-desc").includes(label))&&/Button/.test(g("class"))){const [a,b,c,d]=g("bounds").match(/\d+/g).map(Number);if(c>a&&d>b)return [(a+c)>>1,(b+d)>>1]}}
+    }catch{}execSync("sleep 1")}
+  throw new Error("not on screen: "+label);
+}
+const tap=l=>sh(`input tap ${where(l).join(" ")}`);
+const now=()=>js("document.querySelector('#now').textContent"),msg=()=>js("document.querySelector('#msg').textContent");
+const pic=f=>{execSync(`adb exec-out screencap -p > ${f}.png && convert ${f}.png -resize x1000 -quality 45 ${f}.jpg`);console.log("PIC",f,fs.readFileSync(f+".jpg").toString("base64"))};
+try{
+  console.log("android",sh("getprop ro.build.version.release").trim());
+  await open();await sleep(2500);console.log("RESULT webview",await js("navigator.userAgent.match(/Chrome\\/\\S+/)[0]"));
+  ok("opens",/Fatiha, ayat 1/.test(await now()),await now()+" | "+await msg());pic("home");
+  ok("whole Sudais inside",/mehfooz/.test(await js("document.querySelector('#saveText').textContent")));
+  ok("offline mic inside",/tayyar/.test(await js("document.querySelector('#voiceText').textContent")));
+  ok("no download starts",!/download/i.test(await msg()+await js("document.querySelector('#voiceMsg').textContent")));
+  tap("Play");ok("plays",await until("!A.paused&&A.currentTime>.5"),await now());
+  tap("Agli ayat");ok("next",await until("/ayat 2/.test(document.querySelector('#now').textContent)"),await now());
+  ok("media controls",/state=PLAYING|state=3/.test(sh(`dumpsys media_session`)));
+  await js("document.querySelector('#q').value='2 282';document.querySelector('#searchForm').requestSubmit()");
+  ok("search 2 282",await until("/Baqarah, ayat 282/.test(document.querySelector('#now').textContent)&&!A.paused&&A.currentTime>2"));
+  const hold=async(l,ms)=>{const [x,y]=where(l),t=await js("A.currentTime");let live=null;const p=sleep(1700).then(async()=>live=await js("[A.paused,A.duration,A.currentTime]"));
+    const run=new Promise(f=>import("child_process").then(c=>c.exec(`adb shell input swipe ${x} ${y} ${x} ${y} ${ms}`,f)));await Promise.all([p,run]);await sleep(700);return [t,live,await js("A.currentTime")]};
+  let h=await hold("Agli ayat",3500);ok("hold forward, heard",h[2]-h[0]>9&&h[1][0]===false&&/282/.test(await now()),JSON.stringify(h));
+  h=await hold("Pichli ayat",2500);ok("hold back, heard",h[2]-h[0]<-3&&/282/.test(await now()),JSON.stringify(h));
+  // Background and screen off
+  await js("document.querySelector('#q').value='112 1';document.querySelector('#searchForm').requestSubmit()");await until("!A.paused");
+  sh("input keyevent 3");await sleep(1500);sh("input keyevent 223");await sleep(20000);
+  ok("goes on with screen off",!/Ikhlas, (ayat 1$|bism)/.test(await now())&&!await js("A.paused"),await now());
+  const before=await now();sh("input keyevent 87");await sleep(2000);ok("headset next with screen off",before!==await now(),before+" -> "+await now());
+  sh("input keyevent 127");await sleep(1200);ok("headset pause",await js("A.paused"));
+  sh("input keyevent 224");sh("wm dismiss-keyguard");await sleep(1000);sh(`am start -n ${APP}/.MainActivity`);await sleep(1500);
+  tap("Qari");await sleep(1200);ok("menu opens",await js("document.querySelector('#qariMenu').open"));pic("qari");
+  sh("input keyevent 4");await sleep(800);ok("Back closes it",!await js("document.querySelector('#qariMenu').open"));
+  sh(`pm grant ${APP} android.permission.RECORD_AUDIO`);
+  tap("Microphone");await sleep(1500);console.log("RESULT mic online on:",await js("document.querySelector('#mic').classList.contains('on')"));
+  await until("!document.querySelector('#mic').classList.contains('on')",40);await sleep(600);console.log("RESULT mic online says:",await msg());
+  // No internet at all, and a phone where the app has never been opened
+  sh("svc wifi disable");sh("svc data disable");await sleep(5000);
+  sh(`am force-stop ${APP}`);await open();ok("offline, opened before",/ayat/.test(await now()),"onLine "+await js("navigator.onLine"));
+  sh(`pm clear ${APP}`);sh(`pm grant ${APP} android.permission.RECORD_AUDIO`);await open();await sleep(2000);
+  ok("offline, first opening ever",/Fatiha, ayat 1/.test(await now()),"onLine "+await js("navigator.onLine"));
+  tap("Play");ok("offline plays",await until("!A.paused&&A.currentTime>.5"),await now()+" "+await msg());
+  tap("Microphone");await sleep(2500);ok("offline mic opens",await js("document.querySelector('#mic').classList.contains('on')"),await msg());
+  await js("document.querySelector('#mic').click()");await sleep(1500);console.log("RESULT offline mic silent says:",await msg());
+  await js(`navigator.mediaDevices.getUserMedia=async()=>{const c=window.C=new AudioContext();await c.resume();const b=await c.decodeAudioData(await(await fetch("https://everyayah.com/data/Abdurrahmaan_As-Sudais_64kbps/036012.mp3")).arrayBuffer());
+    const d=c.createMediaStreamDestination(),s=c.createBufferSource();s.buffer=b;s.connect(d);s.start(c.currentTime+.8);return d.stream}`);
+  const t=Date.now();tap("Microphone");ok("offline mic finds the verse",await until("/Yaseen, ayat 12/.test(document.querySelector('#now').textContent)&&!A.paused",45),await now()+" | "+await js("document.querySelector('#q').value")+" | "+await msg()+" | s "+(Date.now()-t)/1000);
+  pic("offline");
+}catch(e){failed++;console.log("RESULT FAIL stopped:",e.message)}
+console.log("RESULT failures",failed);
+if(failed)console.log(adb("logcat -d -t 400 *:E").split("\n").filter(l=>/quranapp|AndroidRuntime|chromium/i.test(l)).slice(-25).join("\n"));
+process.exit(failed?1:0);

@@ -1,0 +1,19 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'com.quranapp.tilawat'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'com.quranapp.tilawat'
+        minSdk 31
+        targetSdk 35
+        versionCode((System.getenv('BUILD') ?: '1') as int)
+        versionName "1.${versionCode}"
+    }
+    // Updates install over an older copy only when signed with the same key. This one is for installing
+    // by hand, like a debug key; a Play Store release needs a private one.
+    signingConfigs { hand { storeFile file('hand.jks'); storePassword 'quranapp'; keyAlias 'quran'; keyPassword 'quranapp' } }
+    buildTypes { release { signingConfig signingConfigs.hand }; debug { signingConfig signingConfigs.hand } }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    sourceSets { main { assets.srcDirs += '../bundle' } }   // filled by bundle.sh
+    lint { checkReleaseBuilds false }
+}

@@ -2,7 +2,7 @@
 import * as ort from "./ort.mjs";
 import {features,letters} from "./features.js";
 const ready=(async()=>{
-  const box=await caches.open("quran-voice-1"),get=async f=>{const r=await box.match(new URL(f,import.meta.url).href);if(!r)throw new Error("missing "+f);return r.arrayBuffer()};
+  const box=await caches.open("quran-voice-1"),get=async f=>{const at=new URL(f,import.meta.url).href,r=await box.match(at)||await fetch(at);if(!r.ok)throw new Error("missing "+f);return r.arrayBuffer()};
   ort.env.wasm.numThreads=1;ort.env.wasm.wasmBinary=await get("ort.wasm");
   return ort.InferenceSession.create(new Uint8Array(await get("model.onnx")),{executionProviders:["wasm"]});
 })();
