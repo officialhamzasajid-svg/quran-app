@@ -1,0 +1,3 @@
+wake-mel.onnx and wake-emb.onnx: Google's speech_embedding model (Apache License 2.0), in the
+ONNX form published by openWakeWord (https://github.com/dscripka/openWakeWord, Apache License 2.0).
+wake.json: trained for this app on synthetic speech and recitation from everyayah.com.

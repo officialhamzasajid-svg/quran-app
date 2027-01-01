@@ -32,6 +32,17 @@ public class MainActivity extends Activity {
     private SpeechRecognizer ears;
     private PermissionRequest asked;
     private boolean listenAfter;
+    private final Ear ear = new Ear();
+    private boolean earWanted, earAsked, wake;    // wake: the listener has turned the words "Suno Quran" on
+
+    /** Opens or closes the microphone for the words "Suno Quran". Closed at once when the page no longer needs it. */
+    private void ear(boolean on) {
+        earWanted = on;
+        if (!on) { ear.stop(); return; }
+        if (!heard()) { wakeFailed("permission"); return; }
+        if (!ear.running() && !ear.start(x -> runOnUiThread(() -> { if (earWanted) js("window.quranHear&&quranHear('" + x + "')"); }))) wakeFailed("mic");
+    }
+    private void wakeFailed(String why) { js("window.quranWake&&quranWake(" + JSONObject.quote(why) + ")"); }
 
     static void control(String what) { MainActivity a = self; if (a != null) a.runOnUiThread(() -> a.js("window.quranControl&&quranControl(" + JSONObject.quote(what) + ")")); }
     private void js(String code) { if (web != null) web.evaluateJavascript(code, null); }
@@ -89,7 +100,7 @@ public class MainActivity extends Activity {
             }
             @Override public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) { if (r.isForMainFrame()) fallBack(); }
             @Override public void onReceivedHttpError(WebView v, WebResourceRequest r, WebResourceResponse e) { if (r.isForMainFrame()) fallBack(); }
-            @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) { web = null; root.removeAllViews(); v.destroy(); open(); return true; }
+            @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) { web = null; ear(false); root.removeAllViews(); v.destroy(); open(); return true; }
         });
         web.setWebChromeClient(new WebChromeClient() {
             @Override public void onPermissionRequest(PermissionRequest r) {
@@ -112,7 +123,7 @@ public class MainActivity extends Activity {
         else if (at.startsWith(SITE)) {
             file = "www/" + at.substring(SITE.length());
             if (file.equals("www/")) file += "index.html";
-            if (!inside && !file.endsWith(".onnx") && !file.endsWith(".wasm")) return null;
+            if (!inside && !file.endsWith(".onnx") && !file.endsWith(".wasm") && !file.endsWith("wake.json")) return null;
         } else return null;
         try {
             InputStream in = getAssets().open(file);
@@ -129,6 +140,7 @@ public class MainActivity extends Activity {
     private static void grant(PermissionRequest r) { r.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE}); }
     @Override public void onRequestPermissionsResult(int code, String[] p, int[] g) {
         if (asked != null) { if (heard()) grant(asked); else asked.deny(); asked = null; }
+        if (earAsked) { earAsked = false; if (heard()) { wake = true; js("window.quranWake&&quranWake('ok')"); } else wakeFailed("permission"); }
         if (listenAfter) { listenAfter = false; if (heard()) hear(); else { voice("error", "not-allowed"); voice("end", ""); } }
     }
 
@@ -166,12 +178,20 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> {
                 if (!on && !playing) return;       // nothing has played yet
                 playing = true;
-                Intent i = new Intent(MainActivity.this, PlayService.class).putExtra("playing", on).putExtra("title", title).putExtra("by", by);
+                Intent i = new Intent(MainActivity.this, PlayService.class).putExtra("playing", on).putExtra("title", title).putExtra("by", by).putExtra("mic", wake && heard());
                 try { startService(i); } catch (IllegalStateException e) { /* in the background with nothing playing */ }
             });
         }
         @JavascriptInterface public void keepOn(boolean on) { runOnUiThread(() -> { if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); }); }
         @JavascriptInterface public void listen() { runOnUiThread(() -> { if (heard()) hear(); else { listenAfter = true; requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 1); } }); }
+        /** Turns the words "Suno Quran" on or off, asking for the microphone the first time. Answered through quranWake. */
+        @JavascriptInterface public void wake(boolean on) { runOnUiThread(() -> {
+            wake = on && heard();
+            if (!on) ear(false);
+            else if (wake) js("window.quranWake&&quranWake('ok')");
+            else { earAsked = true; requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 2); }
+        }); }
+        @JavascriptInterface public void hear(boolean on) { runOnUiThread(() -> ear(on)); }
         @JavascriptInterface public void stopListening() { runOnUiThread(() -> { if (ears != null) ears.stopListening(); }); }
         @JavascriptInterface public void cancelListening() { runOnUiThread(() -> { if (ears != null) ears.cancel(); }); }
     }
@@ -184,6 +204,7 @@ public class MainActivity extends Activity {
     @Override protected void onDestroy() {
         if (self == this) self = null;
         if (ears != null) ears.destroy();
+        ear(false);
         if (web != null) { WebView w = web; web = null; w.destroy(); }
         stopService(new Intent(this, PlayService.class));
         super.onDestroy();

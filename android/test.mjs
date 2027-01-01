@@ -65,10 +65,20 @@ try{
   const gone=Date.now(),spot=await js("A.currentTime");await js("document.querySelector('#q').value='18 10';document.querySelector('#searchForm').requestSubmit()");
   await until("/Kahf, ayat 10/.test(document.querySelector('#now').textContent)&&!A.paused&&A.currentTime>.5");tap("Resume");
   ok("Resume returns",await until("/282/.test(document.querySelector('#now').textContent)&&!A.paused&&A.currentTime>3"),spot+" -> "+await js("A.currentTime")+" | "+await now()+" | "+await msg()+" | took s "+(Date.now()-gone)/1000);
+  // "Suno Quran": the microphone is open only while the recitation plays, also with the screen off
+  await js("window.H=0;{const f=quranHear;window.quranHear=b=>{H++;return f(b)}}");sh(`pm grant ${APP} android.permission.RECORD_AUDIO`);
+  await js("document.querySelector('#call').click()");ok("calling turned on",await until("/: on/.test(document.querySelector('#callText').textContent)"),await js("document.querySelector('#callText').textContent"));
+  ok("listens while playing",await until("!A.paused&&H>10"),"pieces "+await js("H"));ok("words listener ready",await until("callerOk"));
+  // One sentence of silence and the two words, given the way the microphone gives them
+  const word=fs.readFileSync("android/suno.pcm");await js("window.D=atob('"+word.toString("base64")+"')");
+  const heard=js("new Promise(async f=>{const q=window.quranHear;window.quranHear=()=>{};for(let i=0;i+5120<=D.length;i+=5120){q(btoa(D.slice(i,i+5120)));await new Promise(f=>setTimeout(f,120));if(rec)break}window.quranHear=q;f(!!rec)})");
+  ok("the words stop the recitation and open the mic",await heard&&await js("A.paused"));
+  ok("nothing recited: it goes on",await until("!rec&&!A.paused&&A.currentTime>1",40),await now()+" | "+await msg());
   // Background and screen off
   await js("document.querySelector('#q').value='112 1';document.querySelector('#searchForm').requestSubmit()");await until("!A.paused");
   sh("input keyevent 3");await sleep(1500);sh("input keyevent 223");await sleep(20000);
   ok("goes on with screen off",!/Ikhlas, (ayat 1$|bism)/.test(await now())&&!await js("A.paused"),await now());
+  {const h0=await js("H");await sleep(3000);const h1=await js("H");ok("still listens with the screen off",h1-h0>8,h0+" -> "+h1+" | "+(sh("dumpsys activity services "+APP).match(/types=\S+|foregroundServiceType=\S+/g)||[]).join(" "))}
   await js("window.L=[];{const f=quranControl;window.quranControl=k=>{L.push(k+' '+Math.round(performance.now())+' '+document.querySelector('#now').textContent);return f(k)};for(const t of ['play','pause','ended'])A.addEventListener(t,()=>L.push(t+' '+Math.round(performance.now())+' loop '+A.loop))}");
   const ms=sh("dumpsys media_session"),at=ms.indexOf("Sessions Stack");
   console.log("RESULT sessions:",(ms.match(/Media button session is.*/)||[""])[0],"|",ms.slice(at,at+1500).replace(/\s+/g," "));

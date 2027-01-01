@@ -12,9 +12,9 @@ import android.os.*;
 public class PlayService extends Service {
     private MediaSession session;
     private PowerManager.WakeLock wake;
-    private boolean up;
+    private boolean up, mic;
     private final Handler later = new Handler(Looper.getMainLooper());
-    private final Runnable rest = () -> { up = false; stopForeground(STOP_FOREGROUND_REMOVE); stopSelf(); };
+    private final Runnable rest = () -> { up = mic = false; stopForeground(STOP_FOREGROUND_REMOVE); stopSelf(); };
     private final BroadcastReceiver unplugged = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) { MainActivity.control("pause"); }
     };
@@ -51,7 +51,14 @@ public class PlayService extends Service {
             .addAction(playing ? button(R.drawable.pause, "Pause", "pause") : button(R.drawable.play, "Play", "play"))
             .addAction(button(R.drawable.next, "Next ayat", "next"))
             .setStyle(new Notification.MediaStyle().setMediaSession(session.getSessionToken()).setShowActionsInCompactView(0, 1, 2)).build();
-        if (!up) { startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK); up = true; }
+        // Listening for "Suno Quran" with the screen off needs the microphone type, which Android only gives
+        // while the app is on the screen. Once given it stays until the service rests.
+        boolean listen = i.getBooleanExtra("mic", false);
+        if (!up || listen != mic) {
+            try { startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK | (listen ? ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE : 0)); mic = listen; }
+            catch (RuntimeException e) { startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK); mic = false; }
+            up = true;
+        }
         else getSystemService(NotificationManager.class).notify(1, n);
         later.removeCallbacks(rest);
         if (playing) wake.acquire(6 * 3600_000L);

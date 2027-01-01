@@ -148,6 +148,7 @@ function show(){
     navigator.mediaSession.playbackState=wanted?"playing":"paused";
   }
   droid?.state(wanted,$("now").textContent,QARIS.find(q=>q[0]===qari)[1]);
+  earSync();
 }
 if("mediaSession" in navigator)for(const [k,f] of [["play",()=>wanted||toggle()],["pause",()=>wanted&&toggle()],["nexttrack",()=>step(1)],["previoustrack",()=>step(-1)]])try{navigator.mediaSession.setActionHandler(k,f)}catch{}
 
@@ -315,7 +316,7 @@ for(const id of ["surahList","paraList","resultList"])$(id).onclick=e=>{const b=
 
 /* ---- search ---- */
 function clearResults(){$("resultsHead").hidden=true;$("resultList").innerHTML="";$("searchMsg").textContent=""}
-async function search(text,spoken){
+async function search(text,spoken,called){
   clearResults();
   if(!text.trim())return say("Pehle kuch likhein, misaal ke taur par 2 255.");
   if(!quran){
@@ -324,8 +325,13 @@ async function search(text,spoken){
   }
   const r=Search.find(text,quran);
   if(r.type==="go")return playFrom(r.s,r.a);
-  if(r.type==="bad")return say(r.why);
-  if(r.type==="none")return say(spoken?`Main ne suna: ${text}. Yeh ayat nahi mili. Dobara boliye, thori lambi ayat parhein.`:"Kuch nahi mila. Ayat ke zyada alfaaz likhein, ya surah aur ayat ka number.");
+  if(r.type==="bad")return called?called.back(r.why):say(r.why);
+  // Hands free there is no list to choose from: the next such verse from here on, in the same surah if it can be.
+  if(called&&r.type!=="none"){
+    const n=called.near,far=x=>(x.s===n.s?0:1e6)+((x.s-n.s+114)%114)*1e3+(x.a-n.a+1e3)%1e3,x=[...r.items].sort((x,y)=>far(x)-far(y))[0];
+    return playFrom(x.s,x.a);
+  }
+  if(r.type==="none")return (called?called.back:say)(spoken?`Main ne suna: ${text}. Yeh ayat nahi mili. Dobara boliye, thori lambi ayat parhein.`:"Kuch nahi mila. Ayat ke zyada alfaaz likhein, ya surah aur ayat ka number.");
   const some=r.items.slice(0,60);
   $("resultsHead").textContent=`${r.items.length} jagah mili${r.items.length>60?", pehli 60 yeh hain":""}. Aik chunein`;
   $("resultList").innerHTML=some.map(x=>item(x.s,x.a,name(x.s,x.a),quran[x.s-1].v[x.a-1].slice(0,60))).join("");
@@ -411,20 +417,23 @@ function quietDown(){
   wanted=false;turns++;audio.pause();audio.removeAttribute("src");audio.load();show();
   session("play-and-record");$("msg").textContent="";$("mic").classList.add("on");
 }
-function listenHere(){
+// "called": the listener called (see "Suno Quran" below). The sound then comes from the microphone that is
+// already open, and if nothing is found the recitation goes on from where it was.
+function listenHere(called){
   if(!voiceHere)return say(voiceBusy?`Offline mic abhi download ho raha hai, ${voicePc} percent. Thori der baad koshish karein.`:"Offline mic abhi download nahi hua. Aik dafa internet ke sath app khol kar rakhein.");
   quietDown();
   // Both are made inside the tap, or Safari keeps them silent.
-  const ctx=new AudioContext(),hz=ctx.sampleRate,ears=new Worker("voice/worker.js",{type:"module"}),parts=[];
-  ctx.resume().catch(()=>{});
+  const ctx=called?null:new AudioContext(),hz=ctx?ctx.sampleRate:16000,ears=new Worker("voice/worker.js",{type:"module"}),parts=[];
+  ctx?.resume().catch(()=>{});
   let stream,node,over=false,done=false,floor=1,peak=0,spoke=0,last=0,time=0;
-  const close=()=>{over=true;clearTimeout(limit);stream?.getTracks().forEach(t=>t.stop());if(node)node.onaudioprocess=null;ctx.close().catch(()=>{})};
+  const close=()=>{over=true;clearTimeout(limit);stream?.getTracks().forEach(t=>t.stop());if(node)node.onaudioprocess=null;ctx?.close().catch(()=>{});if(called)droid.hear(false)};
   const finish=()=>{if(done)return;done=true;if(!over)close();ears.terminate();rec=null;$("mic").classList.remove("on");session("playback")};
-  const fail=t=>{if(!done){finish();say(t)}};
+  const fail=t=>{if(!done){finish();called?called.back(t):say(t)}};
   async function stop(){
     if(over)return;close();
     if(spoke<.4)return fail(time&&peak>.0005?"Awaaz bohat kam thi. Phone ke qareeb ho kar thori lambi ayat parhein.":"Mic tak awaaz nahi pahunchi. Dobara koshish karein.");
     const all=new Float32Array(parts.length*parts[0].length);parts.forEach((p,i)=>all.set(p,i*p.length));
+    if(called)return ears.postMessage(all,[all.buffer]);
     try{
       const o=new OfflineAudioContext(1,Math.ceil(all.length*16000/hz),16000),b=o.createBuffer(1,all.length,hz),n=o.createBufferSource();
       b.copyToChannel(all,0);n.buffer=b;n.connect(o.destination);n.start();
@@ -437,26 +446,74 @@ function listenHere(){
     const t=e.data.text;
     if(e.data.error!==undefined)return fail("Awaaz samajhne mein masla hua. Dobara koshish karein.");
     if(!t)return fail("Awaaz aayi, magar alfaaz samajh nahi aaye. Dobara thori lambi ayat parhein.");
-    finish();$("q").value=t;setTimeout(()=>search(t,true),250);
+    finish();$("q").value=t;setTimeout(()=>search(t,true,called),250);
   };
   ears.onerror=()=>fail("Awaaz samajhne mein masla hua. App dobara khol kar koshish karein.");
   const limit=setTimeout(stop,20000);
-  rec={stop,cancel:finish};
+  const take=x=>{
+    if(over)return;
+    const d=x.length/hz;parts.push(x);time+=d;
+    const v=Math.sqrt(x.reduce((p,y)=>p+y*y,0)/x.length);
+    if(time>.3){                     // the first moment is often a click or digital silence
+      floor=Math.min(floor*1.01,Math.max(v,1e-5));peak=Math.max(peak*.995,v);
+      if(v>Math.max(.003,floor*2.5,peak*.12)){spoke+=d;last=time}
+    }
+    if(spoke>=.8&&time-last>1.8||spoke<.4&&time>(called?8:12))stop();
+  };
+  rec={stop,cancel:finish,take:called&&take};
+  if(called)return droid.hear(true);
   navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:true}}).then(m=>{
     if(over)return m.getTracks().forEach(t=>t.stop());
     stream=m;node=ctx.createScriptProcessor(4096,1,1);
-    node.onaudioprocess=e=>{
-      const x=e.inputBuffer.getChannelData(0).slice(),d=x.length/hz;parts.push(x);time+=d;
-      const v=Math.sqrt(x.reduce((p,y)=>p+y*y,0)/x.length);
-      if(time>.3){                     // the first moment is often a click or digital silence
-        floor=Math.min(floor*1.01,Math.max(v,1e-5));peak=Math.max(peak*.995,v);
-        if(v>Math.max(.003,floor*2.5,peak*.12)){spoke+=d;last=time}
-      }
-      if(spoke>=.8&&time-last>1.8||spoke<.4&&time>12)stop();
-    };
+    node.onaudioprocess=e=>take(e.inputBuffer.getChannelData(0).slice());
     ctx.createMediaStreamSource(m).connect(node);node.connect(ctx.destination);
   }).catch(e=>fail(e.name==="NotAllowedError"?NO_MIC:"Mic nahi khul saka. Dobara koshish karein."));
 }
+/* ---- "Suno Quran" or "Hey Quran": said while the recitation plays, it opens the mic (Android app) ---- */
+// Each 160 ms of sound comes from the app's own microphone, with the playback taken out. voice/wake.js
+// waits for those words; what follows goes to the offline mic. Nothing is kept or sent.
+const canCall=!!droid?.wake;
+let calls=canCall&&store.get("quran.call",false),caller=null,callerOk=false,calling=false;
+const callText=()=>{$("callText").textContent=calls?"Suno Quran ya Hey Quran keh kar mic kholna: on. Band karne ke liye dabayein":"Suno Quran ya Hey Quran keh kar mic kholna: off. Chalu karne ke liye dabayein"};
+function earSync(){
+  if(!canCall||rec||calling)return;
+  const on=calls&&wanted;
+  if(on&&!caller){
+    callerOk=false;caller=new Worker("voice/wake.js",{type:"module"});
+    caller.onmessage=e=>{if(e.data.ready)callerOk=true;else if(e.data.hit)called();else if(e.data.error){caller?.terminate();caller=null}};
+  }
+  if(!on)caller?.postMessage("reset");
+  droid.hear(on);
+}
+window.quranHear=b=>{
+  const c=atob(b),x=new Float32Array(c.length/2);
+  for(let i=0;i<x.length;i++)x[i]=((c.charCodeAt(2*i)|c.charCodeAt(2*i+1)<<8)<<16>>16)/32768;
+  if(rec)rec.take&&rec.take(x);else if(calls&&wanted&&callerOk)caller?.postMessage(x,[x.buffer]);
+};
+function called(){
+  if(rec||!wanted||!calls)return;
+  const p={s,a,bism,t:audio.currentTime};
+  caller?.postMessage("reset");droid.tap();
+  calling=true;                              // the microphone stays open across the change
+  listenHere({back(why){                     // not understood: the recitation goes on
+    jump(p.s,p.a,p.bism);if(p.t>2&&!p.bism)aim={turn:turns,t:p.t-1};
+    say(why);
+  },near:p});
+  calling=false;if(!rec)earSync();           // the stop of the recitation and the buzz say "go on"
+}
+window.quranWake=k=>{
+  if(k==="ok"){calls=true;store.set("quran.call",true);callText();show();say("Chalu ho gaya. Tilawat ke dauran Suno Quran ya Hey Quran kahein, phir ayat parhein.")}
+  else if(k==="permission"){calls=false;store.set("quran.call",false);callText();say(NO_MIC)}
+};
+if(canCall){
+  $("call").hidden=false;callText();
+  $("call").onclick=()=>{
+    if(!calls)return droid.wake(true);
+    calls=false;store.set("quran.call",false);callText();caller?.terminate();caller=null;droid.wake(false);show();say("Band ho gaya.");
+  };
+  if(calls)droid.wake(true);
+}
+
 function listen(){
   // Safari sends speech to Apple for recognition and asks about that every time; no setting stops the
   // question. The offline mic needs only the microphone itself, so in a browser it goes first.

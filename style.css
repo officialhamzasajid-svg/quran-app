@@ -38,8 +38,8 @@ li{margin-bottom:10px}
 li button{width:100%;min-height:68px;display:flex;justify-content:space-between;align-items:center;gap:12px;text-align:left;font-size:22px}
 .ar{font-family:"Geeza Pro","Noto Naskh Arabic",serif;font-weight:400;font-size:24px;text-align:right}
 .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);margin:0}
-#save,#getVoice{width:100%;min-height:68px;margin-bottom:14px;font-size:22px;text-align:left;background:#ffd400}
-#getVoice{background:#fff}
+#save,#getVoice,#call{width:100%;min-height:68px;margin-bottom:14px;font-size:22px;text-align:left;background:#ffd400}
+#getVoice,#call{background:#fff}
 #voiceMsg{margin:6px 0 0;font-size:17px;color:#ffd400}
 #saveMsg:empty,#voiceMsg:empty{display:none}
 button{position:relative;overflow:hidden}
