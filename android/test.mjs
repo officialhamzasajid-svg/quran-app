@@ -99,5 +99,10 @@ try{
   if(/no answer/.test(e.message)){console.log("RESULT emulator froze");process.exit(3)}
 }
 console.log("RESULT failures",failed);
-if(failed)console.log(adb("logcat -d -t 400 *:E").split("\n").filter(l=>/quranapp|AndroidRuntime|chromium/i.test(l)).slice(-25).join("\n"));
+if(failed){
+  const show=(t,x)=>console.log("WHY",t,x.slice(0,9000).replace(/\n/g,"\nWHY "));
+  try{show("exit info",sh(`dumpsys activity exit-info ${APP}`))}catch{}
+  try{show("crashes",adb("logcat -b crash -d -t 120"))}catch{}
+  try{show("log",adb("logcat -d -t 6000").split("\n").filter(l=>/quranapp|AndroidRuntime|chromium|WebView|renderer|lowmemorykiller|FATAL/i.test(l)).slice(-60).join("\n"))}catch{}
+}
 process.exit(failed?1:0);

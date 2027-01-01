@@ -159,8 +159,8 @@ if(droid)window.quranControl=k=>{
 };
 
 /* ---- Resume: back to where the recitation was left ---- */
-// "here" is the last spot heard. Choosing another place keeps the old spot in "left" until the new
-// place has been listened to for a minute, so a short look elsewhere never loses it.
+// "here" is the last spot heard. Choosing another place keeps that spot in "left", unless it was
+// itself only a glance of under ten seconds. After a minute in the new place, that is where one is.
 let here=saved&&{...saved},left=store.get("quran.left",null),fresh=0,seen=0,wrote=0,aim=null;
 const setLeft=x=>{left=x;store.set("quran.left",x);showResume()};
 function showResume(){
@@ -181,7 +181,7 @@ audio.addEventListener("loadedmetadata",()=>{
   if(aim.turn===turns&&aim.t<audio.duration-1)audio.currentTime=aim.t;
   aim=null;
 });
-function leave(){if(!left&&here)setLeft(here);fresh=0}
+function leave(){if(here&&(!left||fresh>=10))setLeft(here);fresh=0}
 $("resume").onclick=()=>{
   const p=left||here||{s,a};
   if(!left&&wanted)return say("Tilawat pehle hi wahin se chal rahi hai.");
@@ -237,7 +237,7 @@ async function prepare(me){
   turns++;audio.loop=false;audio.defaultPlaybackRate=1;audio.src=me.cue;audio.playbackRate=1;
   audio.play().catch(e=>{if(e.name==="NotAllowedError"&&scrub===me){finish(me);place(me,me.from);say("Pehle Play dabayein.")}});
 }
-function finish(me){me.over=true;URL.revokeObjectURL(me.cue)}
+function finish(me){me.over=true;fresh+=10;URL.revokeObjectURL(me.cue)}
 // Put the player back on the verse, at the given point.
 function place(me,at){
   turns++;audio.loop=false;applySpeed();audio.src=cache.get(me.u)?.blob||me.u;

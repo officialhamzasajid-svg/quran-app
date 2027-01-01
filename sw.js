@@ -1,5 +1,5 @@
 // Keeps the app itself on the phone. Network first, so updates arrive; saved copy when offline or slow.
-const NAME="quran-shell-18";
+const NAME="quran-shell-19";
 const FILES=["./","style.css","data.js","search.js","app.js","quran.json","baleela.json","voice/worker.js","voice/features.js","voice/ort.mjs","icon.png","manifest.webmanifest"];
 self.addEventListener("install",e=>e.waitUntil(caches.open(NAME).then(c=>c.addAll(FILES.map(f=>new Request(f,{cache:"reload"})))).then(()=>self.skipWaiting())));
 self.addEventListener("activate",e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(n=>n.startsWith("quran-shell-")&&n!==NAME).map(n=>caches.delete(n)))).then(()=>self.clients.claim())));
