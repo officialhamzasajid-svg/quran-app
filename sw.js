@@ -6,6 +6,7 @@ self.addEventListener("activate",e=>e.waitUntil(caches.keys().then(k=>Promise.al
 self.addEventListener("fetch",e=>{
   const u=new URL(e.request.url);
   if(e.request.method!=="GET"||u.origin!==location.origin)return;
+  if(/\/call\//.test(u.pathname))return;                                   // the download page of the other app
   if(/\/voice\/(.*\.(wasm|onnx)|wake\.json)$/.test(u.pathname))return;      // large; the page keeps these itself
   const saved=()=>caches.match(e.request,{ignoreSearch:true});
   const net=fetch(e.request).then(r=>{

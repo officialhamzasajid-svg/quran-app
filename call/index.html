@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="ur-Latn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Suno Call download</title>
+<style>
+body{margin:0;padding:20px;background:#000;color:#fff;font:22px/1.45 system-ui,sans-serif;max-width:640px;margin:auto}
+h1{font-size:32px;margin:8px 0 12px}
+button,label{display:block;box-sizing:border-box;width:100%;margin:16px 0;padding:24px 16px;border:0;border-radius:18px;background:#fff;color:#000;font:600 24px/1.3 system-ui,sans-serif;text-align:center}
+#get,#save{background:#fd0}
+button:disabled{opacity:.5}
+input{position:absolute;opacity:0;width:1px;height:1px}
+input:focus-visible+label,button:focus-visible{outline:5px solid #4af;outline-offset:3px}
+#say{font-size:26px;font-weight:600;min-height:3em}
+progress{width:100%;height:28px;accent-color:#fd0}
+[hidden]{display:none!important}
+</style></head><body>
+<h1>Suno Call download</h1>
+<p>File chote hisson mein utarti hai aur har hissa jaancha jata hai. Internet ruk jaye to wahin se dobara chalegi.</p>
+<p id="say" role="status"></p>
+<progress id="bar" max="100" value="0" aria-hidden="true" hidden></progress>
+<button id="save" hidden>File phone mein save karein</button>
+<button id="get">Download shuru karein, 374 MB</button>
+<input type="file" id="pick"><label for="pick">Pehle se download ki hui file jaanchein aur theek karein</label>
+<button id="clear" hidden>Is page ki jagah khali karein</button>
+<script>
+const $=i=>document.getElementById(i),say=t=>{$("say").textContent=t};
+const hex=async b=>[...new Uint8Array(await crypto.subtle.digest("SHA-256",b))].map(x=>x.toString(16).padStart(2,"0")).join("");
+const wait=t=>new Promise(r=>setTimeout(r,t));
+let plan,dir,busy=false,lock;
+const ready=(async()=>{
+  plan=await (await fetch("pieces.json",{cache:"no-store"})).json();
+  dir=await (await navigator.storage.getDirectory()).getDirectoryHandle("call-"+plan.version,{create:true});
+  navigator.storage.persist?.();
+  const n=(await have()).filter(Boolean).length;
+  if(n===plan.pieces.length)done();else if(n){$("clear").hidden=false;$("get").textContent="Download aage chalayein";say(Math.round(n/plan.pieces.length*100)+" percent pehle se aa chuka hai.")}
+})();
+ready.catch(e=>say("Yeh page yahan nahi chal saka. Chrome mein kholein, Incognito mein nahi."));
+const file=async i=>{try{return await (await dir.getFileHandle("p"+i)).getFile()}catch(e){return null}};
+const have=()=>Promise.all(plan.pieces.map(async([,n],i)=>(await file(i))?.size===n));
+async function keep(i,buf){const w=await (await dir.getFileHandle("p"+i,{create:true})).createWritable();await w.write(buf);await w.close()}
+/** one piece, from the net, until it is right */
+async function fetchPiece(i){
+  const [,n,h,src,off]=plan.pieces[i];
+  for(let k=0;;k++){
+    const stop=new AbortController(),t=setTimeout(()=>stop.abort(),180000);
+    try{
+      const r=await fetch(plan.from[src],{headers:{Range:`bytes=${off}-${off+n-1}`},cache:"no-store",signal:stop.signal});
+      if(!r.ok)throw Error(r.status);
+      let b=await r.arrayBuffer();if(r.status===200)b=b.slice(off,off+n);
+      if(b.byteLength===n&&await hex(b)===h){await keep(i,b);return}
+      throw Error("bad piece");
+    }catch(e){
+      if(e.name==="QuotaExceededError")throw e;
+      if(k>=3)say(navigator.onLine?"Internet sust hai, dobara koshish ho rahi hai. Page khula rakhein.":"Internet band hai. Wapas aate hi download khud chalega.");
+      if(k>=60)throw e;
+      await wait(Math.min(15000,1000*2**k));
+    }finally{clearTimeout(t)}
+  }
+}
+async function run(old){
+  if(busy)return;busy=true;$("get").disabled=$("pick").disabled=true;$("save").hidden=true;$("bar").hidden=false;
+  try{lock=await navigator.wakeLock?.request("screen")}catch(e){}
+  try{
+    await ready;const got=await have(),N=plan.pieces.length;let bad=0;
+    if(old){                                   // what is right in the older file need not be downloaded again
+      say("File jaanchi ja rahi hai.");
+      for(let i=0;i<N;i++){
+        const [s,n,h]=plan.pieces[i],b=await old.slice(s,s+n).arrayBuffer();
+        if(b.byteLength===n&&await hex(b)===h){if(!got[i]){await keep(i,b);got[i]=true}}else bad++;
+        $("bar").value=(i+1)/N*100;
+      }
+      if(!bad&&old.size===plan.size){say("Yeh file bilkul theek hai. Ise kholein aur Install dabayein.");return}
+      say(bad===N?"Is file ka koi hissa theek nahi, ya yeh purani ya doosri file hai. Nayi download ho rahi hai.":`File mein ${N-bad} hisse theek hain, ${bad} kharab. Sirf baqi hisse download ho rahe hain.`);
+    }else say("Download shuru. Page khula rakhein.");
+    const todo=plan.pieces.map((_,i)=>i).filter(i=>!got[i]);let told=-1,fail;
+    const show=()=>{const p=Math.floor(got.filter(Boolean).length/N*100);$("bar").value=p;if(Math.floor(p/10)>told){told=Math.floor(p/10);if(p<100&&(!old||p>0))say(p+" percent ho gaya.")}};
+    if(!old)show();
+    await Promise.all([0,1,2].map(async()=>{while(todo.length&&!fail){const i=todo.shift();try{await fetchPiece(i);got[i]=true;show()}catch(e){fail=e}}}));
+    if(fail)throw fail;
+    done();
+  }catch(e){say(e.name==="QuotaExceededError"?"Phone mein jagah kam hai. Kuch jagah khali kar ke dobara dabayein.":"Download ruk gaya. Jo aa chuka woh mehfooz hai. Dobara dabayein.");$("get").textContent="Download aage chalayein"}
+  finally{busy=false;$("get").disabled=$("pick").disabled=false;lock?.release?.();$("clear").hidden=!(await have()).some(Boolean)}
+}
+function done(){$("bar").value=100;$("get").hidden=true;$("save").hidden=$("clear").hidden=false;say("Poori file aa gayi aur jaanch li gayi. Ab File phone mein save karein dabayein.")}
+$("get").onclick=()=>run();
+$("pick").onchange=e=>{const f=e.target.files[0];e.target.value="";if(f)run(f)};
+$("save").onclick=async()=>{
+  const all=await Promise.all(plan.pieces.map((_,i)=>file(i)));
+  if(all.some((f,i)=>f?.size!==plan.pieces[i][1])){$("save").hidden=true;$("get").hidden=false;say("Kuch hisse nahi mile. Download dobara dabayein.");return}
+  const a=document.createElement("a");a.href=URL.createObjectURL(new File(all,plan.name,{type:"application/vnd.android.package-archive"}));a.download=plan.name;a.click();
+  say("File save ho rahi hai. Aik minute baad Chrome ke Downloads mein Suno-Call kholein aur Install dabayein.");
+};
+$("clear").onclick=async()=>{for(const i of plan.pieces.keys())await dir.removeEntry("p"+i).catch(()=>{});$("clear").hidden=$("save").hidden=true;$("bar").hidden=true;$("get").hidden=false;$("get").textContent="Download shuru karein, 374 MB";say("Jagah khali ho gayi.")};
+</script></body></html>
