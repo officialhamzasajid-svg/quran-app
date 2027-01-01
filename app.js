@@ -148,44 +148,68 @@ $("play").onclick=toggle;
 
 /* ---- hold Next or Previous to move inside the verse ---- */
 // Like the cue button on a CD player: short pieces are heard while the place moves about five
-// times faster than the clock, in either direction. It never leaves the verse backwards.
-let scrub=null,heldAt=0;
+// times faster than the clock, either way. iPhone's player is slow to jump about, so it rests
+// during the hold: Web Audio plays the pieces, and the player jumps once, on release.
+let scrub=null,heldAt=0,ctx=null;
+const PIECE=.2;
+// Safari only unlocks Web Audio inside a tap. It sleeps between holds so it never
+// disturbs the recitation, the lock screen or the microphone.
+function unlock(){
+  if(ctx)return;
+  try{ctx=new AudioContext();ctx.resume().then(()=>{if(!scrub)ctx.suspend()}).catch(()=>{})}catch{}
+}
+document.addEventListener("click",unlock,true);
 function hold(dir){
   if(rec)rec.cancel();
-  const was=wanted;
-  if(!was){if(!audio.getAttribute("src")||audio.error)load();start()}
-  scrub={dir,was,from:null,t0:0,landed:0,timer:setInterval(move,60)};
-  if(!audio.src.startsWith("blob:")&&!audio.loop)whole();
+  scrub={dir,was:wanted,pos:null,buf:null,len:0,timer:0,over:false};
+  prepare(scrub);
 }
-// A verse still streaming may not allow moving about in it, so swap in a complete copy.
-async function whole(){
-  const turn=turns,u=current(),mine=scrub;mine.wait=true;
+async function prepare(me){
+  const u=current(),turn=turns;
   try{
-    const b=await getVerse(u);if(turn!==turns)return;
-    const at=audio.currentTime,v=URL.createObjectURL(b);
-    cache.set(u,{stop:new AbortController(),blob:v});audio.src=v;
-    audio.addEventListener("loadedmetadata",()=>{if(turn===turns)audio.currentTime=at;mine.wait=false},{once:true});
-    if(wanted)start();
-  }catch{mine.wait=false}
+    const old=cache.get(u)?.blob,b=old?await(await fetch(old)).blob():await getVerse(u);
+    if(!old&&!cache.get(u)?.blob)cache.set(u,{stop:new AbortController(),blob:URL.createObjectURL(b)});
+    const data=await b.arrayBuffer();unlock();
+    if(ctx.state!=="running")await Promise.race([ctx.resume(),new Promise(f=>setTimeout(f,400))]);
+    me.buf=await ctx.decodeAudioData(data);me.len=me.buf.duration;
+  }catch{me.len=audio.loop?0:audio.duration||0}
+  if(scrub!==me)return;
+  if(u!==current())return prepare(me);          // the verse ended while its sound was being read
+  if(!isFinite(me.len)||!me.len){me.over=true;return say("Yeh ayat abhi load nahi hui.")}
+  me.pos=audio.loop||turn!==turns?0:audio.currentTime||0;me.u=u;
+  audio.pause();
+  let last=performance.now();
+  const tick=()=>{
+    const now=performance.now();me.pos+=me.dir*(4+speed)*(now-last)/1000;last=now;
+    if(me.pos>=me.len-.1){                      // the end: on to the next verse at normal speed
+      finish(me);const p=bism?[s,a]:after(s,a);
+      if(p&&me.was)jump(...p,!bism&&p[1]===1&&opens(p[0]));else place(me,Math.max(0,me.len-.3));
+      return;
+    }
+    if(me.pos<=0){finish(me);return place(me,0)}   // the start: read on from here
+    if(me.buf&&ctx.state==="running"){
+      const n=ctx.createBufferSource(),g=ctx.createGain(),t=ctx.currentTime;
+      n.buffer=me.buf;n.connect(g).connect(ctx.destination);
+      g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(1,t+.015);
+      g.gain.setValueAtTime(1,t+PIECE-.02);g.gain.linearRampToValueAtTime(0,t+PIECE);
+      n.start(t,me.pos,PIECE);
+    }
+  };
+  me.timer=setInterval(tick,PIECE*1000);
 }
-function move(){
-  const d=audio.duration;if(scrub.wait||audio.seeking||performance.now()-scrub.landed<220||audio.loop||!isFinite(d)||!d||audio.readyState<1)return;   // still loading
-  if(scrub.from===null){scrub.from=audio.currentTime;scrub.t0=performance.now()}
-  const to=scrub.from+scrub.dir*(4+speed)*(performance.now()-scrub.t0)/1000;
-  if(to>=d-.4){                       // the end: let the next verse begin and stop moving
-    clearInterval(scrub.timer);audio.currentTime=Math.max(0,d-.15);return;
-  }
-  if(to<=0){                          // the start: go on reading from here
-    clearInterval(scrub.timer);audio.currentTime=0;return;
-  }
-  audio.currentTime=to;
+function finish(me){me.over=true;clearInterval(me.timer);ctx?.suspend().catch(()=>{})}
+// Put the player at a point in the current verse, from the complete copy in memory.
+function place(me,at){
+  const v=cache.get(me.u)?.blob;
+  if(v&&(audio.loop||audio.src!==v)){turns++;audio.loop=false;audio.src=v}
+  if(audio.readyState>=1)audio.currentTime=at;
+  else audio.addEventListener("loadedmetadata",()=>{audio.currentTime=at},{once:true});
+  if(me.was)start();
 }
-audio.addEventListener("seeked",()=>{if(scrub)scrub.landed=performance.now()});
 function release(){
   if(!scrub)return;
-  clearInterval(scrub.timer);const {was}=scrub;scrub=null;heldAt=performance.now();
-  if(!was&&wanted)toggle();
-  else{if(wanted&&audio.paused&&!audio.loop)start();if(!audio.loop)ahead()}
+  const me=scrub;scrub=null;heldAt=performance.now();
+  if(!me.over&&me.pos!==null){finish(me);place(me,me.pos)}
 }
 let wait,touching=false;
 const press=dir=>{clearTimeout(wait);if(scrub)return;heldAt=0;wait=setTimeout(()=>hold(dir),450)};
