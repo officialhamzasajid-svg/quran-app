@@ -96,6 +96,9 @@ try{
 }catch(e){
   failed++;console.log("RESULT FAIL stopped:",e.message);
   // A frozen emulator says nothing about the app; the workflow starts over once on code 3.
+  // So does Play services updating itself on a new emulator: Android then closes the apps that used it.
+  let why="";try{why=sh(`dumpsys activity exit-info ${APP}`)}catch{}
+  if(/DEPENDENCY DIED[^]{0,200}com\.google\.android\.gms/.test(why)){console.log("RESULT Play services restarted and took the app with it");process.exit(3)}
   if(/no answer/.test(e.message)){console.log("RESULT emulator froze");process.exit(3)}
 }
 console.log("RESULT failures",failed);
