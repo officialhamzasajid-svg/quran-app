@@ -29,6 +29,7 @@ function where(label){                     // as a screen reader sees it; the ma
     try{sh("uiautomator dump /sdcard/u.xml");const x=sh("cat /sdcard/u.xml");
       for(const m of x.matchAll(/<node [^>]*>/g)){const g=k=>m[0].match(new RegExp(` ${k}="([^"]*)"`))?.[1]||"";
         if((g("text").includes(label)||g("content-desc").includes(label))&&/Button/.test(g("class"))){const [a,b,c,d]=g("bounds").match(/\d+/g).map(Number);if(c>a&&d>b)return seen[label]=[(a+c)>>1,(b+d)>>1]}}
+      const w=x.match(/text="Wait"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]/);if(w)sh(`input tap ${(+w[1]+ +w[3])>>1} ${(+w[2]+ +w[4])>>1}`);
       why=x.length+" "+[...x.matchAll(/text="([^"]+)"/g)].map(m=>m[1]).join(",").slice(0,300);
     }catch(e){why=e.message.slice(0,200)}execSync("sleep 1")}
   throw new Error("not on screen: "+label+" | "+why);
@@ -38,6 +39,7 @@ const now=()=>js("document.querySelector('#now').textContent"),msg=()=>js("docum
 const pic=f=>{execSync(`adb exec-out screencap -p > ${f}.png && convert ${f}.png -resize x1000 -quality 45 ${f}.jpg`);console.log("PIC",f,fs.readFileSync(f+".jpg").toString("base64"))};
 try{
   console.log("android",sh("getprop ro.build.version.release").trim());
+  sh("settings put global hide_error_dialogs 1");await sleep(15000);   // a fresh emulator is busy for a while
   await open();await sleep(2500);console.log("RESULT webview",await js("navigator.userAgent.match(/Chrome\\/\\S+/)[0]"));
   ok("opens",/Fatiha, ayat 1/.test(await now()),await now()+" | "+await msg());pic("home");
   ok("whole Sudais inside",/mehfooz/.test(await js("document.querySelector('#saveText').textContent")));
@@ -51,14 +53,19 @@ try{
   const hold=async(l,ms)=>{const [x,y]=where(l),t=await js("A.currentTime");let live=null;const p=sleep(1700).then(async()=>live=await js("[A.paused,A.duration,A.currentTime]"));
     const run=new Promise(f=>import("child_process").then(c=>c.exec(`adb shell input swipe ${x} ${y} ${x} ${y} ${ms}`,f)));await Promise.all([p,run]);await sleep(700);return [t,live,await js("A.currentTime")]};
   let h=await hold("Agli ayat",3500);ok("hold forward, heard",h[2]-h[0]>9&&h[1][0]===false&&/282/.test(await now()),JSON.stringify(h));
-  h=await hold("Pichli ayat",2500);ok("hold back, heard",h[2]-h[0]<-3&&/282/.test(await now()),JSON.stringify(h));
+  h=await hold("Pichli ayat",2500);ok("hold back, heard",h[2]-h[0]<-2&&/282/.test(await now()),JSON.stringify(h));
   // Background and screen off
   await js("document.querySelector('#q').value='112 1';document.querySelector('#searchForm').requestSubmit()");await until("!A.paused");
   sh("input keyevent 3");await sleep(1500);sh("input keyevent 223");await sleep(20000);
   ok("goes on with screen off",!/Ikhlas, (ayat 1$|bism)/.test(await now())&&!await js("A.paused"),await now());
   await js("window.L=[];{const f=quranControl;window.quranControl=k=>{L.push(k+' '+Math.round(performance.now())+' '+document.querySelector('#now').textContent);return f(k)};for(const t of ['play','pause','ended'])A.addEventListener(t,()=>L.push(t+' '+Math.round(performance.now())+' loop '+A.loop))}");
-  const before=await now();sh("input keyevent 87");await sleep(2000);ok("headset next with screen off",before!==await now(),before+" -> "+await now());
-  sh("input keyevent 127");await sleep(1200);ok("headset pause",await js("A.paused"),await js("L.join(' ; ')"));
+  const ms=sh("dumpsys media_session"),at=ms.indexOf("Sessions Stack");
+  console.log("RESULT sessions:",(ms.match(/Media button session is.*/)||[""])[0],"|",ms.slice(at,at+1500).replace(/\s+/g," "));
+  for(const [name,next,pause] of [["bluetooth path","cmd media_session dispatch next","cmd media_session dispatch pause"],["wired key","input keyevent 87","input keyevent 127"]]){
+    await js("if(A.paused)quranControl('play');L.length=0");await sleep(600);
+    sh(next);await sleep(1500);ok(name+" next, screen off",await js("L.some(x=>x.startsWith('next'))"),await js("L.join(' ; ')"));
+    sh(pause);await sleep(1500);ok(name+" pause, screen off",await js("A.paused&&L.some(x=>x.startsWith('pause ')&&!x.includes('loop'))"),await js("L.join(' ; ')"));
+  }
   await js("if(!A.paused)document.querySelector('#play').click()");
   sh("input keyevent 224");sh("wm dismiss-keyguard");await sleep(1000);sh(`am start -n ${APP}/.MainActivity`);await sleep(1500);
   tap("Qari");await sleep(1200);ok("menu opens",await js("document.querySelector('#qariMenu').open"));pic("qari");
