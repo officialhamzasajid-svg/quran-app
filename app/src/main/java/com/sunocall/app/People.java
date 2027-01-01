@@ -14,7 +14,7 @@ final class People {
         try (Cursor q = c.getContentResolver().query(Phone.CONTENT_URI, want, null, null, null)) {
             while (q != null && q.moveToNext()) {
                 One o = new One(); o.name = q.getString(1); o.number = q.getString(2);
-                if (o.name == null || o.number == null || o.name.isBlank() || o.number.isBlank()) continue;
+                if (o.name == null || o.number == null || o.name.trim().isEmpty() || o.number.trim().isEmpty()) continue;
                 // of several numbers: the one chosen as default, then the mobile, then the first
                 o.rank = q.getInt(5) > 0 ? 3 : q.getInt(6) > 0 ? 2 : q.getInt(4) == Phone.TYPE_MOBILE ? 1 : 0;
                 One had = by.get(q.getString(0));

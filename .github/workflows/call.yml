@@ -17,7 +17,7 @@ jobs:
           echo "4a37c09cf848075f9d35e7b9e28418615a1514066009000b5bca9e338313c7bf  app/src/main/assets/model.onnx" | sha256sum -c
       - env: {BUILD: "${{ github.run_number }}"}
         run: |
-          gradle --console=plain -q assembleDebug assembleRelease
+          gradle --console=plain -q lintDebug assembleDebug assembleRelease
           cp app/build/outputs/apk/debug/app-x86_64-debug.apk test.apk; cp app/build/outputs/apk/release/app-arm64-v8a-release.apk Suno-Call.apk; ls -l *.apk
           $(ls -d $ANDROID_HOME/build-tools/*/ | tail -1)aapt2 dump badging Suno-Call.apk | grep -E "^package|dkVersion|uses-permission|native-code|application-label:"
       - uses: actions/upload-artifact@v4

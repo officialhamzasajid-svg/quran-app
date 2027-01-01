@@ -30,7 +30,8 @@ final class Ear {
             short[] all = new short[RATE * 15]; int n = 0, loud = 0, quiet = 0, begin = -1; double floor = -1; byte[] raw = new byte[STEP * 2];
             while (!stop && n + STEP <= all.length) {
                 if (in != null) {
-                    if (in.readNBytes(raw, 0, raw.length) < raw.length) break;
+                    int got = 0; while (got < raw.length) { int r = in.read(raw, got, raw.length - got); if (r < 0) break; got += r; }
+                    if (got < raw.length) break;
                     for (int i = 0; i < STEP; i++) all[n + i] = (short) (raw[2 * i] & 255 | raw[2 * i + 1] << 8);
                 } else {
                     int got = 0; while (got < STEP && !stop) { int r = mic.read(all, n + got, STEP - got); if (r <= 0) throw new IOException("mic"); got += r; }

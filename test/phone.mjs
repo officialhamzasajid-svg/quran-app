@@ -2,7 +2,7 @@
 import {execSync} from "node:child_process";
 const APP="com.sunocall.app";let bad=0;
 const sh=(c,o={})=>execSync("adb "+c,{encoding:"utf8",timeout:90000,maxBuffer:1e8,stdio:["ignore","pipe","pipe"],...o}),sleep=t=>new Promise(r=>setTimeout(r,t));
-const ok=(n,v,x="")=>{console.log("RESULT",v?"ok  ":"FAIL",n,x);if(!v)bad++};
+const ok=(n,v,x="")=>{console.log("RESULT",v?"ok  ":"FAIL",n,x);if(!v){bad++;console.log(log().split("\n").slice(0,25).join("\n"))}};
 const screen=()=>{try{sh("shell uiautomator dump /sdcard/u.xml");return [...sh("shell cat /sdcard/u.xml").matchAll(/ text="([^"]+)"[^>]*?package="com\.sunocall\.app"/g)].map(m=>m[1].replace(/&#10;/g," ")).join(" | ")}catch(e){return ""}};
 const log=()=>sh("logcat -d -s SunoCall:V AndroidRuntime:E");
 const call=()=>{const d=sh("shell dumpsys telecom");return /mCallAudioManager|Call id=|\[Call /.test(d)?(d.match(/state[:=]\s*(DIALING|ACTIVE|CONNECTING|SELECT_PHONE_ACCOUNT|DISCONNECTED)/gi)||[]).join(","):""};
@@ -10,6 +10,8 @@ async function say(f,wait=/calling|Exception/,max=60,more=""){
   sh("shell am force-stop "+APP);sh("logcat -c");sh(`shell am start -n ${APP}/.MainActivity --es test ${f}.pcm ${more}`);
   for(let i=0;i<max*2;i++){await sleep(500);if(wait.test(log()))return true}return false;
 }
+// the emulator's own programs may hang: their message must not cover the app, and the screen stays on
+for(const c of ["settings put global hide_error_dialogs 1","svc power stayon true","input keyevent KEYCODE_WAKEUP","wm dismiss-keyguard"])sh("shell "+c);
 const people=[["Hamza Sajid","03001110001"],["Hamza Khalid","03001110002"],["Maryam","03001110003"],["Ammi","03001110004"],["Bilal Ahmed","03001110005"],["زینب","03001110006"]];
 people.forEach(([n,t],i)=>{
   sh("shell content insert --uri content://com.android.contacts/raw_contacts --bind account_type:n: --bind account_name:n:");
