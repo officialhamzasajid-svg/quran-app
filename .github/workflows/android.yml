@@ -61,5 +61,4 @@ jobs:
       - env: {GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}"}
         run: |
           gh release view android >/dev/null 2>&1 || gh release create android --title "Quran Android app" --notes "Android 12 aur us ke baad. Quran.apk download kar ke install karein. Qari Sudais ki poori tilawat (everyayah.com) aur offline mic app ke andar hain."
-          cp apks/Quran.apk apks/Quran-Hamza-Sajid.apk   # the name to hand out; the plain one keeps older links working
-          gh release upload android apks/Quran.apk apks/Quran-Hamza-Sajid.apk --clobber
+          gh release upload android apks/Quran.apk --clobber
