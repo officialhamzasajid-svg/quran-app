@@ -1,0 +1,16 @@
+// Turns recitation into Arabic letters on the phone itself. Nothing is sent anywhere.
+import * as ort from "./ort.mjs";
+import {features,letters} from "./features.js";
+const ready=(async()=>{
+  const box=await caches.open("quran-voice-1"),get=async f=>{const r=await box.match(new URL(f,import.meta.url).href);if(!r)throw new Error("missing "+f);return r.arrayBuffer()};
+  ort.env.wasm.numThreads=1;ort.env.wasm.wasmBinary=await get("ort.wasm");
+  return ort.InferenceSession.create(new Uint8Array(await get("model.onnx")),{executionProviders:["wasm"]});
+})();
+ready.catch(()=>{});
+onmessage=async e=>{
+  try{
+    const s=await ready,f=features(e.data);
+    const o=await s.run({x:new ort.Tensor("float32",f.data,[1,f.frames,f.bands]),x_lens:new ort.Tensor("int64",BigInt64Array.of(BigInt(f.frames)),[1])});
+    postMessage({text:letters(o.log_probs.data,o.log_probs.dims[1],o.log_probs.dims[2])});
+  }catch(x){postMessage({error:String(x?.message||x)})}
+};

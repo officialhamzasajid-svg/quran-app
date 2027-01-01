@@ -297,11 +297,84 @@ const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 const KEYBOARD="Is ke bajaye Search khol kar Arabic keyboard ka mic istemal karein.";
 const session=t=>{try{if(navigator.audioSession)navigator.audioSession.type=t}catch{}};
 session("playback");
-function listen(){
-  if(!SR)return say("Is browser mein mic se talash mumkin nahi. App ko Safari mein kholein. "+KEYBOARD);
+// Without internet the phone does the listening itself (voice/worker.js). Both big files it needs
+// are fetched once, in the background, and stay in their own cache across updates of the app.
+const VOICE=[["voice/ort.wasm",14848852],["voice/model.onnx",18850806]];
+let voiceHere=false,voiceBusy=false;
+async function getVoice(){
+  if(voiceHere||voiceBusy||!window.caches)return;
+  voiceBusy=true;
+  try{
+    const box=await caches.open("quran-voice-1");let fresh=false;
+    for(const [f,size] of VOICE){
+      const at=new URL(f,location.href).href;
+      if(await box.match(at))continue;
+      if(!navigator.onLine)return;
+      const b=await(await fetch(at)).arrayBuffer();
+      if(b.byteLength!==size)throw new Error("incomplete");
+      await box.put(at,new Response(b));fresh=true;
+    }
+    voiceHere=true;
+    if(fresh&&!rec)say("Mic ab internet ke baghair bhi chalega.");
+  }catch{}finally{voiceBusy=false}
+}
+getVoice();addEventListener("online",getVoice);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)getVoice()});
+
+function quietDown(){
   wanted=false;turns++;audio.pause();audio.removeAttribute("src");audio.load();show();
-  session("play-and-record");
-  $("msg").textContent="";$("mic").classList.add("on");
+  session("play-and-record");$("msg").textContent="";$("mic").classList.add("on");
+}
+function listenHere(){
+  if(!voiceHere)return say(navigator.onLine?"Offline mic abhi download ho raha hai. Thori der baad koshish karein.":"Offline mic abhi download nahi hua. Aik dafa internet ke sath app khol kar rakhein.");
+  quietDown();
+  // Both are made inside the tap, or Safari keeps them silent.
+  const ctx=new AudioContext(),hz=ctx.sampleRate,ears=new Worker("voice/worker.js",{type:"module"}),parts=[];
+  ctx.resume().catch(()=>{});
+  let stream,node,over=false,done=false,floor=1,peak=0,spoke=0,last=0,time=0;
+  const close=()=>{over=true;clearTimeout(limit);stream?.getTracks().forEach(t=>t.stop());if(node)node.onaudioprocess=null;ctx.close().catch(()=>{})};
+  const finish=()=>{if(done)return;done=true;if(!over)close();ears.terminate();rec=null;$("mic").classList.remove("on");session("playback")};
+  const fail=t=>{if(!done){finish();say(t)}};
+  async function stop(){
+    if(over)return;close();
+    if(spoke<.4)return fail(time&&peak>.0005?"Awaaz bohat kam thi. Phone ke qareeb ho kar thori lambi ayat parhein.":"Mic tak awaaz nahi pahunchi. Dobara koshish karein.");
+    const all=new Float32Array(parts.length*parts[0].length);parts.forEach((p,i)=>all.set(p,i*p.length));
+    try{
+      const o=new OfflineAudioContext(1,Math.ceil(all.length*16000/hz),16000),b=o.createBuffer(1,all.length,hz),n=o.createBufferSource();
+      b.copyToChannel(all,0);n.buffer=b;n.connect(o.destination);n.start();
+      const w=(await o.startRendering()).getChannelData(0).slice();
+      if(!done)ears.postMessage(w,[w.buffer]);
+    }catch{fail("Awaaz samajhne mein masla hua. Dobara koshish karein.")}
+  }
+  ears.onmessage=e=>{
+    if(done)return;
+    const t=e.data.text;
+    if(e.data.error!==undefined)return fail("Awaaz samajhne mein masla hua. Dobara koshish karein.");
+    if(!t)return fail("Awaaz aayi, magar alfaaz samajh nahi aaye. Dobara thori lambi ayat parhein.");
+    finish();$("q").value=t;setTimeout(()=>search(t,true),250);
+  };
+  ears.onerror=()=>fail("Awaaz samajhne mein masla hua. App dobara khol kar koshish karein.");
+  const limit=setTimeout(stop,20000);
+  rec={stop,cancel:finish};
+  navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:true}}).then(m=>{
+    if(over)return m.getTracks().forEach(t=>t.stop());
+    stream=m;node=ctx.createScriptProcessor(4096,1,1);
+    node.onaudioprocess=e=>{
+      const x=e.inputBuffer.getChannelData(0).slice(),d=x.length/hz;parts.push(x);time+=d;
+      const v=Math.sqrt(x.reduce((p,y)=>p+y*y,0)/x.length);
+      if(time>.3){                     // the first moment is often a click or digital silence
+        floor=Math.min(floor*1.01,Math.max(v,1e-5));peak=Math.max(peak*.995,v);
+        if(v>Math.max(.003,floor*2.5,peak*.12)){spoke+=d;last=time}
+      }
+      if(spoke>=.8&&time-last>1.8||spoke<.4&&time>12)stop();
+    };
+    ctx.createMediaStreamSource(m).connect(node);node.connect(ctx.destination);
+  }).catch(e=>fail(e.name==="NotAllowedError"?"Mic ki ijazat nahi mili. Safari ki settings mein is site ko Microphone ki ijazat dein.":"Mic nahi khul saka. Dobara koshish karein."));
+}
+function listen(){
+  if(!navigator.onLine||!SR&&voiceHere)return listenHere();
+  if(!SR)return say("Is browser mein mic se talash mumkin nahi. App ko Safari mein kholein. "+KEYBOARD);
+  quietDown();
   const began=Date.now();
   let r,kept="",heard="",err="",sound=false,done=false,quiet;
   const finish=()=>{done=true;clearTimeout(quiet);clearTimeout(limit);rec=null;$("mic").classList.remove("on");session("playback")};
@@ -309,6 +382,7 @@ function listen(){
     if(done)return;finish();
     const t=heard.trim();
     if(t){$("q").value=t;return setTimeout(()=>search(t,true),250)}
+    if(voiceHere&&["network","service-not-allowed","language-not-supported"].includes(err))return listenHere();
     say(err==="not-allowed"?"Mic ki ijazat nahi mili. Safari ki settings mein is site ko Microphone ki ijazat dein."
       :err==="service-not-allowed"?"iPhone ki awaaz pehchanne wali service band hai. Settings, General, Keyboard mein Enable Dictation chalu karein, aur app ko Safari mein kholein."
       :err==="network"?"Internet ki wajah se awaaz nahi pehchani gayi. Dobara koshish karein."

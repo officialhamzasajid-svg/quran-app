@@ -29,6 +29,13 @@ const Search=(()=>{
   }
   const at=pos=>{let lo=0,hi=idx.start.length-1;while(lo<hi){const m=(lo+hi+1)>>1;idx.start[m]<=pos?lo=m:hi=m-1}return lo};
 
+  // A misheard first letter or two lines up with the tail of the verse before. Reading that
+  // barely touches a verse's end and runs on into the next one began at the next one.
+  function begins(pos,len){
+    const v=at(pos),end=idx.start[v+1],k=end-pos;
+    return end!==undefined&&len-k>=3&&k<(end-idx.start[v])/2&&(k<=4||k<len*.2)?v+1:v;
+  }
+
   function byName(t){
     const {names}=idx;
     if(isAr(t)){
@@ -52,7 +59,7 @@ const Search=(()=>{
     let q=skel(f);
     if(q.length<3)return[];
     const {all,tri}=idx,hits=[],seen=new Set();
-    const add=(pos,err)=>{const v=at(pos);if(!seen.has(v)){seen.add(v);hits.push({v,err})}};
+    const add=(pos,err)=>{const v=begins(pos,q.length);if(!seen.has(v)){seen.add(v);hits.push({v,err})}};
     for(let p=all.indexOf(q);p>=0;p=all.indexOf(q,p+1))add(p,0);
     if(!hits.length&&q.length>=6){
       const votes=new Map();
