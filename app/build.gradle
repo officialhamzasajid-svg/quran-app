@@ -1,0 +1,20 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'com.sunocall.app'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'com.sunocall.app'
+        minSdk 31
+        targetSdk 35
+        versionCode((System.getenv('BUILD') ?: '1') as int)
+        versionName "1.${versionCode}"
+    }
+    // For installing by hand only, so that an update goes over the older copy. A Play Store release needs a private key.
+    signingConfigs { hand { storeFile file('hand.jks'); storePassword 'sunocall'; keyAlias 'call'; keyPassword 'sunocall' } }
+    buildTypes { release { signingConfig signingConfigs.hand }; debug { signingConfig signingConfigs.hand } }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    androidResources { noCompress += 'onnx' }
+    splits { abi { enable true; reset(); include 'arm64-v8a', 'x86_64'; universalApk false } }
+    lint { checkReleaseBuilds false }
+}
+dependencies { implementation 'com.microsoft.onnxruntime:onnxruntime-android:1.22.0' }

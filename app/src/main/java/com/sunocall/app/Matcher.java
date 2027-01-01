@@ -1,0 +1,187 @@
+package com.sunocall.app;
+
+import java.text.Normalizer;
+import java.util.*;
+
+/**
+ * Finds which contact was named. The speech model gives, for every 20 ms, how likely each sound is;
+ * every contact's name is turned into sounds and laid along them ("call NAME", "NAME ko call karo"),
+ * so only names that are in the phone can ever be the answer. Plain Java, no Android.
+ */
+final class Matcher {
+    private static final String[] C = "a e i o u p b t d k g C j s z S f v h m n l r y".split(" ");
+    private static final int K = C.length;
+    private static final double NEG = -1e9, SKIP = Math.log(.25), DEL = -3, LAST = -2, FILL = .004, INS = .01, BARE = -3, SHORT = -2;
+    private static final double[][] SIM = new double[K][K];
+    private static int ix(String c) { for (int i = 0; i < K; i++) if (C[i].equals(c)) return i; return -1; }
+    private static void near(double w, String pairs) {
+        for (String p : pairs.split(" ")) { int a = ix(p.substring(0, 1)), b = ix(p.substring(1)); SIM[a][b] = SIM[b][a] = w; }
+    }
+    static {
+        for (int i = 0; i < K; i++) SIM[i][i] = 1;
+        near(.6, "ei ou ae ao"); near(.25, "ai au eo iu io eu"); near(.3, "sz td pb kg Cj jz CS sS fv Sz Sj");
+        near(.15, "fp vb mn lr dz kh dr nl ts gh tC yi vu vo tk pt bd dg dj fs tf");
+    }
+
+    /* ---- the sounds of the model ---- */
+    private static final Map<String, String> PH = new HashMap<>();
+    private static void put(String c, String s) { for (String x : s.split(" ")) PH.put(x, c); }
+    static {
+        put("a", "ə a ɐ ʌ ɑ æ ɜ ä ɚ œ"); put("e", "e ɛ ø ɵ"); put("i", "i ɪ ᵻ y ɨ ʏ"); put("o", "o ɔ ɒ"); put("u", "u ʊ ɯ ʉ");
+        put("p", "p"); put("b", "b"); put("t", "t ʈ θ T"); put("d", "d ɖ ð ɽ"); put("k", "k q c"); put("g", "ɡ g ɣ ɟ ɢ"); put("S", "ʃ ʂ ɕ ç");
+        put("z", "z ʒ ʐ ʑ ʝ"); put("s", "s S"); put("f", "f ɸ"); put("v", "v w ʋ β"); put("h", "h x ħ χ ʕ X"); put("m", "m"); put("n", "n ŋ ɲ ɳ ɴ N");
+        put("l", "l ɫ ʎ ɭ"); put("r", "r ɾ ɹ ʁ ɻ"); put("y", "j"); put("C", "C"); put("j", "J");
+    }
+    private final double[][] weight;                         // [model sound][class]
+    /** vocab: the model's sounds, in its own order, one on each line */
+    Matcher(List<String> vocab) {
+        weight = new double[vocab.size()][];
+        for (int i = 0; i < vocab.size(); i++) {
+            String t = vocab.get(i);
+            if (t.isEmpty() || t.startsWith("<")) continue;
+            if (t.length() > 1) t = t.replaceAll("[0-9ː:ʰʲ.^\"\\[ᵝˤ\u032a\u0329\u031e\u0325\u031d\u030a\u0303]", "");
+            for (String x : new String[]{"tʃ", "ts", "tɕ", "tS"}) t = t.replace(x, "C");
+            for (String x : new String[]{"dʒ", "dʑ", "dz", "dZ"}) t = t.replace(x, "J");
+            t = t.replace("pf", "f");
+            double[] w = new double[K];
+            for (int j = 0; j < t.length(); j++) {
+                String c = PH.get(t.substring(j, j + 1));
+                if (c != null) for (int q = 0, a = ix(c); q < K; q++) w[q] = Math.max(w[q], SIM[a][q]);
+            }
+            weight[i] = w;
+        }
+    }
+
+    /* ---- names into sounds ---- */
+    static final class Sound { final int[] any; final boolean may; Sound(String any, boolean may) { String[] a = any.split("/"); this.any = new int[a.length]; for (int i = 0; i < a.length; i++) this.any[i] = ix(a[i]); this.may = may; } }
+    private static final String[][] TWO = {{"sh", "S"}, {"ch", "C"}, {"kh", "k/h"}, {"gh", "g"}, {"th", "t"}, {"ph", "f"}, {"dh", "d"}, {"bh", "b"}, {"zh", "z"}, {"ck", "k"}, {"oo", "u"}, {"ou", "u"}, {"ee", "i"}, {"ea", "i"}, {"aa", "a"},
+        {"ai", "e/a"}, {"ay", "e/a"}, {"ei", "e"}, {"au", "o/a"}, {"aw", "o/a"}, {"ya", "y?a"}, {"ia", "i?a"}, {"q", "k"}, {"c", "k"}, {"w", "v"}, {"x", "k+s"}, {"y", "i"}, {"ue", "u"}};
+    private static final Map<Character, String> UR = new HashMap<>();
+    static {
+        String[] u = ("ا a آ a ب b پ p ت t ٹ t ث s ج j چ C ح h خ k/h د d ڈ d ذ z ر r ڑ r ز z ژ z س s ش S ص s ض z ط t ظ z ع a? غ g ف f ق k ک k ك k گ g ل l م m ن n ں n? و v/u/o ہ h/a? ه h/a? ۃ a ة a ھ h? "
+            + "ی i/e/y ي i/e/y ے e ئ e/i? ء a? ؤ o أ a إ i ى a").split(" ");
+        for (int i = 0; i < u.length; i += 2) UR.put(u[i].charAt(0), u[i + 1]);
+    }
+    static List<Sound> sounds(String name) {
+        List<Sound> r = new ArrayList<>();
+        for (String w : name.trim().split("[\\s\\-_./]+")) {
+            boolean urdu = false;
+            for (int i = 0; i < w.length(); i++) if (w.charAt(i) >= 0x600 && w.charAt(i) <= 0x6ff) urdu = true;
+            if (urdu) urdu(w, r); else latin(w, r);
+        }
+        return r;
+    }
+    private static void latin(String w, List<Sound> r) {
+        w = Normalizer.normalize(w, Normalizer.Form.NFD).toLowerCase(Locale.ROOT).replaceAll("[^a-z]", "");
+        w = w.replaceAll("([^aeo])\\1+", "$1").replaceAll("([aeo])\\1+", "$1$1");
+        for (int i = 0; i < w.length(); ) {
+            String[] hit = null;
+            for (String[] d : TWO) if (w.startsWith(d[0], i)) { hit = d; break; }
+            if (hit != null) {
+                String b = hit[0].equals("y") && i == 0 ? "y" : hit[1];
+                if (b.equals("k+s")) { r.add(new Sound("k", false)); r.add(new Sound("s", false)); }
+                else if (b.contains("?")) { r.add(new Sound(b.substring(0, 1), true)); r.add(new Sound(b.substring(2), false)); }
+                else r.add(new Sound(b, false));
+                i += hit[0].length();
+            } else {
+                char c = w.charAt(i); boolean last = i == w.length() - 1;
+                r.add(new Sound("" + c, c == 'h' && i > 0 || c == 'e' && last && w.length() > 3 || c == 'a' && i > 0 && !last));
+                i++;
+            }
+        }
+    }
+    private static void urdu(String w, List<Sound> r) {
+        w = w.replaceAll("[\u064b-\u0652\u0670\u0640]", "");
+        boolean before = false;
+        for (int i = 0; i < w.length(); i++) {
+            char c = w.charAt(i); String u = UR.get(c);
+            if (u == null) continue;
+            boolean may = u.endsWith("?"); if (may) u = u.substring(0, u.length() - 1);
+            boolean con = "aeiou".indexOf(u.charAt(0)) < 0 && !may;
+            if (i == 0) { if (c == 'و') u = "v"; else if (c == 'ا') u = "a/i/u"; else if (c == 'ی' || c == 'ي') u = "y"; }
+            if (before && con) r.add(new Sound("a/i/u", true));  // the short vowel that Urdu does not write
+            r.add(new Sound(u, may)); before = con;
+        }
+    }
+
+    /* ---- laying the sounds along what was heard ---- */
+    private static final class Heard {
+        int T; double[] blank, inside, filler; double[][] sound;
+        Heard back() { Heard r = new Heard(); r.T = T; r.blank = rev(blank); r.inside = rev(inside); r.filler = rev(filler); r.sound = sound.clone(); Collections.reverse(Arrays.asList(r.sound)); return r; }
+        /** best[t]: how likely it is that these sounds were finished by time t, when they may start as start[] allows */
+        double[] run(List<Sound> ps, double[] start) {
+            int n = ps.size(); double[] out = new double[T + 1], N = new double[n + 1], B = new double[n + 1], r = new double[n + 1];
+            Arrays.fill(out, NEG); Arrays.fill(N, NEG); Arrays.fill(B, NEG);
+            for (int t = 0; t < T; t++) {
+                B[0] = Math.max(B[0], start[t]);
+                for (int i = 0; i <= n; i++) {
+                    double stay = Math.max(N[i], B[i]); r[i] = stay;
+                    if (i > 0) r[i] = Math.max(r[i], r[i - 1] + (ps.get(i - 1).may ? SKIP : i == n ? LAST : DEL));
+                    B[i] = stay + inside[t];
+                }
+                for (int i = n; i > 0; i--) {
+                    double e = NEG; for (int c : ps.get(i - 1).any) e = Math.max(e, sound[t][c]);
+                    N[i] = Math.max(N[i], r[i - 1]) + e;
+                }
+                N[0] = NEG;
+                out[t + 1] = Math.max(Math.max(N[n], B[n]), Math.max(N[n - 1], B[n - 1]) + (ps.get(n - 1).may ? SKIP : LAST));
+            }
+            return out;
+        }
+        double[] skip(double[] start) { double[] o = new double[T + 1]; double a = NEG; for (int t = 0; t <= T; t++) { a = Math.max(a, start[t]); o[t] = a; if (t < T) a += filler[t]; } return o; }
+    }
+    private static double[] rev(double[] a) { double[] r = new double[a.length]; for (int i = 0; i < a.length; i++) r[i] = a[a.length - 1 - i]; return r; }
+    private static void max(double[] a, double[] b, double add) { for (int i = 0; i < a.length; i++) a[i] = Math.max(a[i], b[i] + add); }
+    private static List<Sound> turned(String s) { List<Sound> r = sounds(s); Collections.reverse(r); return r; }
+    private static final List<List<Sound>> CALL = List.of(sounds("kaal"), sounds("kol"));
+    private static final List<List<Sound>> AFTER = List.of(turned("ko kaal karo"), turned("ko kol karo"), turned("ko kaal"), turned("ko fon karo"));
+
+    static final class Found { int index; double score; }
+    static final class Result {
+        final List<Found> best = new ArrayList<>();          // the likeliest first
+        double cost = 99, margin;                            // how badly the best one fits, and how far ahead it is
+        int sounds;                                          // how much was said at all
+    }
+    /** logits: [time][model sound]; names: what may be said; few: an answer to "which one?", so the bare name is expected */
+    Result find(float[][] logits, List<String> names, boolean few) {
+        Result res = new Result(); Heard h = new Heard(); int T = h.T = logits.length;
+        h.blank = new double[T]; h.inside = new double[T]; h.filler = new double[T]; h.sound = new double[T][K];
+        double free = 0; int was = 0;
+        for (int t = 0; t < T; t++) {
+            float[] l = logits[t]; float top = l[0]; int arg = 0;
+            for (int i = 1; i < l.length; i++) if (l[i] > top) { top = l[i]; arg = i; }
+            if (arg != 0 && arg != was) res.sounds++;
+            was = arg;
+            double sum = 0; for (float x : l) sum += Math.exp(x - top);
+            double b = Math.exp(l[0] - top) / sum; double[] e = new double[K];
+            for (int i = 0; i < l.length; i++) if (weight[i] != null) { double p = Math.exp(l[i] - top) / sum; if (p > 1e-7) for (int c = 0; c < K; c++) e[c] += p * weight[i][c]; }
+            double m = h.blank[t] = Math.log(b + 1e-5);
+            for (int c = 0; c < K; c++) { h.sound[t][c] = Math.log(Math.min(1, e[c]) + 1e-4); m = Math.max(m, h.sound[t][c]); }
+            h.inside[t] = Math.max(h.blank[t], Math.log((1 - b) * INS + 1e-5)); h.filler[t] = Math.max(h.blank[t], Math.log((1 - b) * FILL + 1e-5));
+            free += m;
+        }
+        if (T == 0 || res.sounds < 2) return res;
+        double[] zero = new double[T + 1]; Arrays.fill(zero, NEG); zero[0] = 0;
+        double[] lead = h.skip(zero), pre = new double[T + 1]; Arrays.fill(pre, NEG);
+        max(pre, lead, few ? 0 : BARE);
+        for (List<Sound> c : CALL) max(pre, h.skip(h.run(c, lead)), 0);
+        Heard r = h.back(); double[] end = r.skip(zero), post = end.clone();
+        for (List<Sound> c : AFTER) max(post, r.run(c, end), 0);
+        post = rev(post);
+        for (int i = 0; i < names.size(); i++) {
+            double s = NEG; List<Sound> ps = sounds(names.get(i));
+            if (ps.size() >= 2) s = top(h.run(ps, pre), post);
+            String[] w = names.get(i).trim().split("\\s+");
+            if (w.length > 1) { ps = sounds(w[0]); if (ps.size() >= 3) s = Math.max(s, top(h.run(ps, pre), post) + SHORT); }  // only the first name was said
+            if (s <= NEG / 2) continue;
+            Found f = new Found(); f.index = i; f.score = s; res.best.add(f);
+        }
+        res.best.sort((a, b) -> Double.compare(b.score, a.score));
+        if (!res.best.isEmpty()) {
+            double s = res.best.get(0).score; res.cost = (free - s) / res.sounds;
+            res.margin = res.best.size() > 1 ? s - res.best.get(1).score : 99;
+        }
+        return res;
+    }
+    private static double top(double[] a, double[] b) { double m = NEG; for (int i = 0; i < a.length; i++) m = Math.max(m, a[i] + b[i]); return m; }
+}

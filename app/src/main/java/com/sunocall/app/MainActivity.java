@@ -1,0 +1,163 @@
+package com.sunocall.app;
+
+import android.Manifest;
+import android.app.Activity;
+import android.content.*;
+import android.content.pm.*;
+import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
+import android.media.*;
+import android.net.Uri;
+import android.os.*;
+import android.provider.Settings;
+import android.speech.tts.*;
+import android.util.Log;
+import android.view.*;
+import android.widget.*;
+import java.io.File;
+import java.util.*;
+import java.util.concurrent.*;
+
+/**
+ * Opens with the microphone on: "Call Hamza Sajid". Sure of the name: it says the name and calls.
+ * Not sure: it asks which one. The app has no internet permission, so nothing can leave the phone.
+ */
+public class MainActivity extends Activity {
+    private static final String TAG = "SunoCall";
+    private static final String[] NEED = {Manifest.permission.RECORD_AUDIO, Manifest.permission.READ_CONTACTS, Manifest.permission.CALL_PHONE};
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private final ExecutorService work = Executors.newSingleThreadExecutor();
+    private LinearLayout page, list; private TextView text; private Button again;
+    private TextToSpeech voice; private boolean voiceOk; private Runnable after;
+    private Ear ear; private int turn, misses; private boolean front, asked; private File test;
+
+    @Override protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        page = new LinearLayout(this); page.setOrientation(LinearLayout.VERTICAL); page.setBackgroundColor(Color.BLACK);
+        int p = dp(20);
+        page.setOnApplyWindowInsetsListener((v, i) -> { android.graphics.Insets s = i.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout()); v.setPadding(p + s.left, p + s.top, p + s.right, p + s.bottom); return WindowInsets.CONSUMED; });
+        ScrollView sc = new ScrollView(this); sc.setFillViewport(true);
+        LinearLayout in = new LinearLayout(this); in.setOrientation(LinearLayout.VERTICAL); in.setGravity(Gravity.CENTER_VERTICAL);
+        text = new TextView(this); text.setTextColor(Color.WHITE); text.setTextSize(34); text.setGravity(Gravity.CENTER); text.setPadding(0, dp(16), 0, dp(16));
+        list = new LinearLayout(this); list.setOrientation(LinearLayout.VERTICAL);
+        in.addView(text); in.addView(list); sc.addView(in);
+        page.addView(sc, new LinearLayout.LayoutParams(-1, 0, 1));
+        again = button("Dobara bolein", Color.WHITE); again.setMinHeight(dp(110)); page.addView(again);
+        setContentView(page);
+        voice = new TextToSpeech(this, s -> ui.post(() -> {
+            voiceOk = s == TextToSpeech.SUCCESS; if (!voiceOk) return;
+            for (Locale l : new Locale[]{new Locale("en", "IN"), Locale.US}) if (voice.isLanguageAvailable(l) >= TextToSpeech.LANG_COUNTRY_AVAILABLE) { voice.setLanguage(l); break; }
+            voice.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+                public void onStart(String id) { }
+                public void onDone(String id) { ui.post(() -> spoken()); }
+                public void onError(String id) { ui.post(() -> spoken()); }
+            });
+        }));
+        work.execute(() -> { try { Model.get(this); } catch (Throwable e) { Log.e(TAG, "model", e); } });  // ready by the time the name is said
+    }
+    @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); setIntent(i); }
+    @Override protected void onResume() {
+        super.onResume(); front = true;
+        boolean debug = (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0; String t = debug ? getIntent().getStringExtra("test") : null;
+        test = t == null ? null : new File(getFilesDir(), t);
+        if (allowed()) listen(null);
+        else if (!asked) { asked = true; requestPermissions(NEED, 1); }
+        else needs();
+    }
+    @Override protected void onPause() { super.onPause(); front = false; halt(); }
+    @Override protected void onDestroy() { super.onDestroy(); voice.shutdown(); work.shutdown(); }
+    @Override public void onRequestPermissionsResult(int c, String[] n, int[] g) { if (front && allowed()) listen(null); else if (front) needs(); }
+    private boolean allowed() { for (String s : NEED) if (checkSelfPermission(s) != PackageManager.PERMISSION_GRANTED) return false; return true; }
+    private void needs() {
+        show("App ko microphone, contacts aur phone ki ijazat chahiye");
+        again.setText("Ijazat dein");
+        again.setOnClickListener(v -> {
+            boolean ask = false; for (String s : NEED) ask |= shouldShowRequestPermissionRationale(s);
+            if (ask) requestPermissions(NEED, 1); else startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())));
+        });
+    }
+    /** Stops listening, speaking and any call that is about to start. */
+    private void halt() { turn++; after = null; ui.removeCallbacksAndMessages(null); if (ear != null) ear.stop(); ear = null; if (voiceOk) voice.stop(); }
+
+    /* ---- listening ---- */
+    private void listen(List<People.One> few) {
+        if (ear != null) ear.stop();
+        int me = ++turn; Ear mine = ear = new Ear();
+        if (few == null) { list.removeAllViews(); show("Naam bolein\n\nCall Hamza"); }
+        again.setText("Dobara bolein"); again.setOnClickListener(v -> { halt(); misses = 0; listen(null); });
+        File from = test; test = null;
+        work.execute(() -> {
+            try {
+                List<People.One> who = few != null ? few : People.read(this);
+                float[] x = mine.listen(few == null ? 8000 : 10000, from, () -> ui.post(() -> { if (me == turn) buzz(40); }));
+                if (x == null) { ui.post(() -> { if (me == turn) { ear = null; if (few == null) silent(); } }); return; }
+                long t0 = SystemClock.elapsedRealtime();
+                ui.post(() -> { if (me == turn) buzz(20); });
+                Model m = Model.get(this); long t1 = SystemClock.elapsedRealtime(); float[][] l = m.run(x); long t2 = SystemClock.elapsedRealtime();
+                List<String> names = new ArrayList<>(); for (People.One o : who) names.add(o.name);
+                Matcher.Result r = m.matcher.find(l, names, few != null);
+                Log.i(TAG, "sound " + x.length / 16 + " ms, waited " + (t1 - t0) + ", model " + (t2 - t1) + ", names " + names.size() + " in " + (SystemClock.elapsedRealtime() - t2) + " ms");
+                ui.post(() -> { if (me == turn) { ear = null; decide(r, who, few != null); } });
+            } catch (Throwable e) {
+                Log.e(TAG, "listen", e);
+                ui.post(() -> { if (me == turn) { ear = null; show("mic".equals(e.getMessage()) ? "Mic nahi khul saka. Shayad koi aur app istemal kar rahi hai" : "Kuch ghalat ho gaya. Dobara bolein"); say(text.getText().toString(), null); } });
+            }
+        });
+    }
+    private void silent() { show("Kuch sunai nahi diya"); say("Kuch sunai nahi diya", null); }
+    private void decide(Matcher.Result r, List<People.One> who, boolean few) {
+        if (who.isEmpty()) { show("Contacts mein koi number nahi"); say("Contacts mein koi number nahi", null); return; }
+        if (r.best.isEmpty() || r.cost > 1.1) {              // not a name from the contacts, or not speech
+            if (few) { listen(who); return; }
+            if (++misses < 2) { show("Samajh nahi aaya. Naam phir se bolein"); say("Naam phir se bolein", () -> listen(null)); }
+            else { misses = 0; show("Yeh naam contacts mein nahi mila"); say("Yeh naam contacts mein nahi mila", null); }
+            return;
+        }
+        misses = 0;
+        People.One first = who.get(r.best.get(0).index);
+        if (few ? r.margin > .5 : r.cost < .6 && r.margin > 1.5) { call(first); return; }
+        List<People.One> some = new ArrayList<>(); double top = r.best.get(0).score;
+        for (Matcher.Found f : r.best) if (some.size() < 3 && f.score > top - 7) some.add(who.get(f.index));
+        ask(some);
+    }
+    private void ask(List<People.One> some) {
+        show("Kis ko call karoon?"); list.removeAllViews(); StringBuilder s = new StringBuilder("Kis ko? ");
+        for (int i = 0; i < some.size(); i++) {
+            People.One o = some.get(i); boolean twin = false; for (People.One q : some) twin |= q != o && q.name.equalsIgnoreCase(o.name);
+            String n = twin ? o.name + ", " + o.number : o.name;
+            Button b = button(n, Color.WHITE); b.setOnClickListener(v -> { halt(); call(o); }); list.addView(b);
+            s.append(i > 0 ? ", ya " : "").append(n);
+        }
+        say(s.toString(), () -> listen(some));
+    }
+
+    /* ---- calling ---- */
+    private void call(People.One o) {
+        list.removeAllViews(); show("Calling\n\n" + o.name); buzz(80);
+        again.setText("Rokein"); again.setOnClickListener(v -> { halt(); show("Call rok di"); again.setText("Dobara bolein"); again.setOnClickListener(w -> listen(null)); });
+        say("Calling " + o.name, () -> {
+            if (!front) return;
+            Log.i(TAG, "calling");
+            try { startActivity(new Intent(Intent.ACTION_CALL, Uri.fromParts("tel", o.number, null))); finish(); }   // done: when the call ends, the microphone does not open again
+            catch (RuntimeException e) { Log.e(TAG, "call", e); show("Call nahi lag saki"); say("Call nahi lag saki", null); }
+        });
+    }
+
+    /* ---- voice, touch, look ---- */
+    /** Speaks, then goes on. If there is no voice, or it hangs, it goes on all the same. */
+    private void say(String s, Runnable then) {
+        int me = turn; Runnable go = () -> { if (me == turn && then != null) then.run(); }; after = go;
+        Bundle b = new Bundle();
+        if (voiceOk && voice.speak(s, TextToSpeech.QUEUE_FLUSH, b, "s" + me) == TextToSpeech.SUCCESS) ui.postDelayed(() -> { if (after == go) spoken(); }, 1500 + s.length() * 110L);
+        else spoken();
+    }
+    private void spoken() { Runnable r = after; after = null; if (r != null) r.run(); }
+    private void show(String s) { text.setText(s); }
+    private void buzz(int ms) { Vibrator v = getSystemService(Vibrator.class); if (v != null) v.vibrate(VibrationEffect.createOneShot(ms, VibrationEffect.DEFAULT_AMPLITUDE)); }
+    private int dp(int n) { return Math.round(n * getResources().getDisplayMetrics().density); }
+    private Button button(String s, int back) {
+        Button b = new Button(this); b.setText(s); b.setAllCaps(false); b.setTextSize(28); b.setTextColor(Color.BLACK); b.setMinHeight(dp(88));
+        GradientDrawable g = new GradientDrawable(); g.setColor(back); g.setCornerRadius(dp(18)); b.setBackground(g);
+        LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(-1, -2); l.topMargin = dp(12); b.setLayoutParams(l); return b;
+    }
+}
