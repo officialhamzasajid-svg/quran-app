@@ -21,13 +21,17 @@ async function open(){
     if(await until("!!window.A&&document.querySelector('#now').textContent.length>3"))return;
   }catch(e){if(i===29)throw e;await sleep(1000)}
 }
-function where(label){                     // as a screen reader sees it
+const seen={};
+function where(label){                     // as a screen reader sees it; the main page never moves
+  if(seen[label])return seen[label];
+  let why="";
   for(let i=0;i<6;i++){
     try{sh("uiautomator dump /sdcard/u.xml");const x=sh("cat /sdcard/u.xml");
       for(const m of x.matchAll(/<node [^>]*>/g)){const g=k=>m[0].match(new RegExp(` ${k}="([^"]*)"`))?.[1]||"";
-        if((g("text").includes(label)||g("content-desc").includes(label))&&/Button/.test(g("class"))){const [a,b,c,d]=g("bounds").match(/\d+/g).map(Number);if(c>a&&d>b)return [(a+c)>>1,(b+d)>>1]}}
-    }catch{}execSync("sleep 1")}
-  throw new Error("not on screen: "+label);
+        if((g("text").includes(label)||g("content-desc").includes(label))&&/Button/.test(g("class"))){const [a,b,c,d]=g("bounds").match(/\d+/g).map(Number);if(c>a&&d>b)return seen[label]=[(a+c)>>1,(b+d)>>1]}}
+      why=x.length+" "+[...x.matchAll(/text="([^"]+)"/g)].map(m=>m[1]).join(",").slice(0,300);
+    }catch(e){why=e.message.slice(0,200)}execSync("sleep 1")}
+  throw new Error("not on screen: "+label+" | "+why);
 }
 const tap=l=>sh(`input tap ${where(l).join(" ")}`);
 const now=()=>js("document.querySelector('#now').textContent"),msg=()=>js("document.querySelector('#msg').textContent");
@@ -52,8 +56,10 @@ try{
   await js("document.querySelector('#q').value='112 1';document.querySelector('#searchForm').requestSubmit()");await until("!A.paused");
   sh("input keyevent 3");await sleep(1500);sh("input keyevent 223");await sleep(20000);
   ok("goes on with screen off",!/Ikhlas, (ayat 1$|bism)/.test(await now())&&!await js("A.paused"),await now());
+  await js("window.L=[];{const f=quranControl;window.quranControl=k=>{L.push(k+' '+Math.round(performance.now())+' '+document.querySelector('#now').textContent);return f(k)};for(const t of ['play','pause','ended'])A.addEventListener(t,()=>L.push(t+' '+Math.round(performance.now())+' loop '+A.loop))}");
   const before=await now();sh("input keyevent 87");await sleep(2000);ok("headset next with screen off",before!==await now(),before+" -> "+await now());
-  sh("input keyevent 127");await sleep(1200);ok("headset pause",await js("A.paused"));
+  sh("input keyevent 127");await sleep(1200);ok("headset pause",await js("A.paused"),await js("L.join(' ; ')"));
+  await js("if(!A.paused)document.querySelector('#play').click()");
   sh("input keyevent 224");sh("wm dismiss-keyguard");await sleep(1000);sh(`am start -n ${APP}/.MainActivity`);await sleep(1500);
   tap("Qari");await sleep(1200);ok("menu opens",await js("document.querySelector('#qariMenu').open"));pic("qari");
   sh("input keyevent 4");await sleep(800);ok("Back closes it",!await js("document.querySelector('#qariMenu').open"));
