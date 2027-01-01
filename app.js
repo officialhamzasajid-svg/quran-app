@@ -515,6 +515,10 @@ window.quranWake=k=>{
   else if(k==="permission"){calls=false;store.set("quran.call",false);callText();say(NO_MIC)}
   else if(k==="mic"){ears.length=0;showEars("Mic nahi khul saka. Shayad koi aur app mic istemal kar rahi hai");if(!told)say("Mic nahi khul saka. Dobara koshish karein.");told=true}
 };
+if(droid&&!canCall){                       // an older copy of the Android app around the new page
+  $("call").hidden=false;$("callText").textContent="Suno Quran ke liye app ki nayi file install karein. Yeh app purani hai";
+  $("call").onclick=()=>say("Nayi file download kar ke isi app ke upar install karein.");
+}
 if(canCall){
   $("call").hidden=false;callText();
   $("call").onclick=()=>{
