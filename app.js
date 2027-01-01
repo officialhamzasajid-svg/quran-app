@@ -300,25 +300,51 @@ session("playback");
 // Without internet the phone does the listening itself (voice/worker.js). Both big files it needs
 // are fetched once, in the background, and stay in their own cache across updates of the app.
 const VOICE=[["voice/ort.wasm",14848852],["voice/model.onnx",18850806]];
-let voiceHere=false,voiceBusy=false;
-async function getVoice(){
-  if(voiceHere||voiceBusy||!window.caches)return;
-  voiceBusy=true;
+let voiceHere=false,voiceBusy=false,voicePc=0,voiceWhy="";
+// On the main page only until it is done; always in the Qari menu.
+function showVoice(){
+  const t=voiceHere?"Offline mic tayyar hai":voiceBusy?`Offline mic download ho raha hai, ${voicePc} percent`
+    :voiceWhy==="full"?"Offline mic ke liye phone mein jagah kam hai. Dobara koshish ke liye dabayein"
+    :voiceWhy==="none"?"Is browser mein offline mic mumkin nahi"
+    :"Offline mic ka download ruk gaya. Dobara shuru karne ke liye dabayein";
+  if($("voiceText").textContent!==t)$("voiceText").textContent=t;
+  const m=voiceHere||voiceWhy==="none"?"":voiceBusy?`Offline mic download: ${voicePc} percent`:"Offline mic ruk gaya. Qari menu dekhein";
+  if($("voiceMsg").textContent!==m)$("voiceMsg").textContent=m;
+}
+async function getVoice(asked){
+  if(voiceHere||voiceBusy)return;
+  if(!window.caches){voiceWhy="none";return showVoice()}
+  voiceBusy=true;voiceWhy="";const total=VOICE.reduce((n,v)=>n+v[1],0);let got=0,fresh=false;
+  const pc=n=>{voicePc=Math.min(99,Math.floor(n/total*100));showVoice()};
   try{
-    const box=await caches.open("quran-voice-1");let fresh=false;
+    const box=await caches.open("quran-voice-1");
     for(const [f,size] of VOICE){
       const at=new URL(f,location.href).href;
-      if(await box.match(at))continue;
-      if(!navigator.onLine)return;
-      const b=await(await fetch(at)).arrayBuffer();
-      if(b.byteLength!==size)throw new Error("incomplete");
-      await box.put(at,new Response(b));fresh=true;
+      if(!await box.match(at)){
+        if(!navigator.onLine)throw new Error("offline");
+        pc(got);
+        if(!fresh){fresh=true;say("Offline mic ka download shuru ho gaya. App khuli rakhein.")}
+        // A connection that goes silent for 30 seconds counts as broken.
+        const stop=new AbortController();let idle;const alive=()=>{clearTimeout(idle);idle=setTimeout(()=>stop.abort(),30000)};
+        try{
+          alive();const r=await fetch(at,{signal:stop.signal});if(!r.ok)throw new Error("http "+r.status);
+          const parts=[],from=r.body.getReader();let n=0;
+          for(let x;!(x=await from.read()).done;){alive();parts.push(x.value);n+=x.value.length;pc(got+n)}
+          if(n!==size)throw new Error("incomplete");
+          await box.put(at,new Response(new Blob(parts)));
+        }finally{clearTimeout(idle)}
+      }
+      got+=size;
     }
     voiceHere=true;
-    if(fresh&&!rec)say("Mic ab internet ke baghair bhi chalega.");
-  }catch{}finally{voiceBusy=false}
+    if((fresh||asked)&&!rec)say("Offline mic tayyar hai. Ab mic internet ke baghair bhi chalega.");
+  }catch(e){
+    voiceWhy=/quota/i.test(e?.name||"")?"full":"net";
+    if(!rec&&(fresh||asked))say(voiceWhy==="full"?"Offline mic ke liye phone mein jagah kam hai.":"Offline mic ka download ruk gaya. Internet check karein.");
+  }finally{voiceBusy=false;showVoice()}
 }
-getVoice();addEventListener("online",getVoice);
+$("getVoice").onclick=()=>voiceHere||voiceBusy?say($("voiceText").textContent):getVoice(true);
+getVoice();addEventListener("online",()=>getVoice());
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)getVoice()});
 
 function quietDown(){
@@ -326,7 +352,7 @@ function quietDown(){
   session("play-and-record");$("msg").textContent="";$("mic").classList.add("on");
 }
 function listenHere(){
-  if(!voiceHere)return say(navigator.onLine?"Offline mic abhi download ho raha hai. Thori der baad koshish karein.":"Offline mic abhi download nahi hua. Aik dafa internet ke sath app khol kar rakhein.");
+  if(!voiceHere)return say(voiceBusy?`Offline mic abhi download ho raha hai, ${voicePc} percent. Thori der baad koshish karein.`:"Offline mic abhi download nahi hua. Aik dafa internet ke sath app khol kar rakhein.");
   quietDown();
   // Both are made inside the tap, or Safari keeps them silent.
   const ctx=new AudioContext(),hz=ctx.sampleRate,ears=new Worker("voice/worker.js",{type:"module"}),parts=[];
