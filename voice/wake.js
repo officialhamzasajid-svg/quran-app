@@ -46,7 +46,10 @@ export async function feed(x){
   }
   left=all.slice(i);return {hit,best};
 }
+// Once a second: the loudest sound and the best likeness, so a missed call can be explained.
+let top=0,loud=0,n=0;
+function tell(x,best){top=Math.max(top,best);loud=Math.max(loud,Math.sqrt(x.reduce((p,v)=>p+v*v,0)/x.length));n+=x.length;if(n>=16000){postMessage({best:top,level:loud});top=loud=n=0}}
 if(typeof WorkerGlobalScope!=="undefined"){
   ready.then(()=>postMessage({ready:true}),x=>postMessage({error:String(x?.message||x)}));
-  onmessage=e=>{busy=busy.then(async()=>{if(e.data==="reset")return reset();const r=await feed(e.data);if(r.hit)postMessage(r)}).catch(x=>postMessage({error:String(x?.message||x)}))};
+  onmessage=e=>{busy=busy.then(async()=>{if(e.data==="reset")return reset();const r=await feed(e.data);if(r.hit)postMessage(r);tell(e.data,r.best)}).catch(x=>postMessage({error:String(x?.message||x)}))};
 }

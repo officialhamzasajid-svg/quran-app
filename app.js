@@ -469,49 +469,61 @@ function listenHere(called){
     ctx.createMediaStreamSource(m).connect(node);node.connect(ctx.destination);
   }).catch(e=>fail(e.name==="NotAllowedError"?NO_MIC:"Mic nahi khul saka. Dobara koshish karein."));
 }
-/* ---- "Suno Quran" or "Hey Quran": said while the recitation plays, it opens the mic (Android app) ---- */
+/* ---- "Suno Quran" or "Hey Quran": said while the recitation plays or the app is on the screen, it opens the mic (Android app) ---- */
 // Each 160 ms of sound comes from the app's own microphone, with the playback taken out. voice/wake.js
 // waits for those words; what follows goes to the offline mic. Nothing is kept or sent.
 const canCall=!!droid?.wake;
-let calls=canCall&&store.get("quran.call",false),caller=null,callerOk=false,calling=false;
+let calls=canCall&&store.get("quran.call",false),caller=null,callerOk=false,calling=false,told=true;
+const ears=[];                               // the last ten seconds: loudest sound and best likeness to the words
+const attend=()=>calls&&(wanted||!document.hidden);
 const callText=()=>{$("callText").textContent=calls?"Suno Quran ya Hey Quran keh kar mic kholna: on. Band karne ke liye dabayein":"Suno Quran ya Hey Quran keh kar mic kholna: off. Chalu karne ke liye dabayein"};
 function earSync(){
   if(!canCall||rec||calling)return;
-  const on=calls&&wanted;
+  const on=attend();
   if(on&&!caller){
     callerOk=false;caller=new Worker("voice/wake.js",{type:"module"});
-    caller.onmessage=e=>{if(e.data.ready)callerOk=true;else if(e.data.hit)called();else if(e.data.error){caller?.terminate();caller=null}};
+    caller.onmessage=e=>{if(e.data.ready)callerOk=true;else if(e.data.hit)called();else if(e.data.best!==undefined){ears.push(e.data);if(ears.length>10)ears.shift();showEars()}else if(e.data.error){caller?.terminate();caller=null}};
   }
   if(!on)caller?.postMessage("reset");
   droid.hear(on);
 }
+// For finding out on a phone why a call was missed: read in the Qari menu, never spoken by itself.
+function showEars(why){
+  if(!$("qariMenu").open)return;
+  const v=Math.max(0,...ears.map(x=>x.level)),b=Math.max(0,...ears.map(x=>x.best));
+  $("callMsg").textContent=!calls?"":why||!ears.length?why||"Mic se abhi awaaz nahi aayi":`Mic ki awaaz ${Math.round(v*1000)}, pehchan ${Math.round(b*100)} percent. Jagne ke liye 80 percent chahiye`;
+}
 window.quranHear=b=>{
   const c=atob(b),x=new Float32Array(c.length/2);
   for(let i=0;i<x.length;i++)x[i]=((c.charCodeAt(2*i)|c.charCodeAt(2*i+1)<<8)<<16>>16)/32768;
-  if(rec)rec.take&&rec.take(x);else if(calls&&wanted&&callerOk)caller?.postMessage(x,[x.buffer]);
+  if(rec)rec.take&&rec.take(x);else if(attend()&&callerOk)caller?.postMessage(x,[x.buffer]);
 };
 function called(){
-  if(rec||!wanted||!calls)return;
-  const p={s,a,bism,t:audio.currentTime};
+  if(rec||!attend())return;
+  const p={s,a,bism,t:audio.currentTime,on:wanted};
   caller?.postMessage("reset");droid.tap();
   calling=true;                              // the microphone stays open across the change
   listenHere({back(why){                     // not understood: the recitation goes on
-    jump(p.s,p.a,p.bism);if(p.t>2&&!p.bism)aim={turn:turns,t:p.t-1};
+    if(p.on)jump(p.s,p.a,p.bism);else{bism=p.bism;load()}
+    if(p.t>2&&!p.bism)aim={turn:turns,t:p.t-1};
     say(why);
   },near:p});
   calling=false;if(!rec)earSync();           // the stop of the recitation and the buzz say "go on"
 }
 window.quranWake=k=>{
-  if(k==="ok"){calls=true;store.set("quran.call",true);callText();show();say("Chalu ho gaya. Tilawat ke dauran Suno Quran ya Hey Quran kahein, phir ayat parhein.")}
+  if(k==="ok"){calls=true;store.set("quran.call",true);callText();show();if(!told)say("Chalu ho gaya. Suno Quran ya Hey Quran kahein, phir ayat parhein.");told=true}
   else if(k==="permission"){calls=false;store.set("quran.call",false);callText();say(NO_MIC)}
+  else if(k==="mic"){ears.length=0;showEars("Mic nahi khul saka. Shayad koi aur app mic istemal kar rahi hai");if(!told)say("Mic nahi khul saka. Dobara koshish karein.");told=true}
 };
 if(canCall){
   $("call").hidden=false;callText();
   $("call").onclick=()=>{
-    if(!calls)return droid.wake(true);
-    calls=false;store.set("quran.call",false);callText();caller?.terminate();caller=null;droid.wake(false);show();say("Band ho gaya.");
+    if(!calls){told=false;return droid.wake(true)}
+    calls=false;store.set("quran.call",false);callText();caller?.terminate();caller=null;ears.length=0;showEars();droid.wake(false);show();say("Band ho gaya.");
   };
   if(calls)droid.wake(true);
+  document.addEventListener("visibilitychange",earSync);
+  $("openQari").addEventListener("click",()=>setTimeout(showEars,50));
 }
 
 function listen(){
