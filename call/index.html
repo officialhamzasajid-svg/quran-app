@@ -18,7 +18,7 @@ progress{width:100%;height:28px;accent-color:#fd0}
 <p id="say" role="status"></p>
 <progress id="bar" max="100" value="0" aria-hidden="true" hidden></progress>
 <button id="save" hidden>File phone mein save karein</button>
-<button id="get">Download shuru karein, 374 MB</button>
+<button id="get">Download shuru karein</button>
 <input type="file" id="pick"><label for="pick">Pehle se download ki hui file jaanchein aur theek karein</label>
 <button id="clear" hidden>Is page ki jagah khali karein</button>
 <script>
@@ -30,9 +30,12 @@ const ready=(async()=>{
   plan=await (await fetch("pieces.json",{cache:"no-store"})).json();
   dir=await (await navigator.storage.getDirectory()).getDirectoryHandle("pieces",{create:true});
   await fromBefore();
+  const wanted=new Set(plan.pieces.map(p=>p[2]));                            // what only an older version needed goes
+  try{const gone=[];for await(const k of dir.keys())if(!wanted.has(k))gone.push(k);for(const k of gone)await dir.removeEntry(k)}catch(e){}
   navigator.storage.persist?.();
-  const n=(await have()).filter(Boolean).length;
-  if(n===plan.pieces.length)done();else if(n){$("clear").hidden=false;$("get").textContent="Download aage chalayein";say("Version "+plan.version+". "+Math.round(n/plan.pieces.length*100)+" percent pehle se phone mein hai.")}
+  const got=await have(),n=got.filter(Boolean).length,left=Math.round(plan.pieces.reduce((t,p,i)=>t+(got[i]?0:p[1]),0)/1e6);
+  $("get").textContent="Download shuru karein, "+left+" MB";
+  if(n===plan.pieces.length)done();else if(n){$("clear").hidden=false;$("get").textContent="Download aage chalayein, "+left+" MB baqi";say("Version "+plan.version+". "+Math.round(n/plan.pieces.length*100)+" percent pehle se phone mein hai.")}
 })();
 ready.catch(e=>say("Yeh page yahan nahi chal saka. Chrome mein kholein, Incognito mein nahi."));
 /** Takes over what the page of version 1.3 had kept: its pieces 3 to 47 are the speech model, in the same order. */
@@ -101,5 +104,5 @@ $("save").onclick=async()=>{
   const a=document.createElement("a");a.href=URL.createObjectURL(new File(all,plan.name,{type:"application/vnd.android.package-archive"}));a.download=plan.name;a.click();
   say("File save ho rahi hai. Aik minute baad Chrome ke Downloads mein Suno-Call kholein aur Install dabayein.");
 };
-$("clear").onclick=async()=>{for(const i of plan.pieces.keys())await dir.removeEntry(plan.pieces[i][2]).catch(()=>{});$("clear").hidden=$("save").hidden=true;$("bar").hidden=true;$("get").hidden=false;$("get").textContent="Download shuru karein, 374 MB";say("Jagah khali ho gayi.")};
+$("clear").onclick=async()=>{for(const i of plan.pieces.keys())await dir.removeEntry(plan.pieces[i][2]).catch(()=>{});$("clear").hidden=$("save").hidden=true;$("bar").hidden=true;$("get").hidden=false;$("get").textContent="Download shuru karein, "+Math.round(plan.size/1e6)+" MB";say("Jagah khali ho gayi.")};
 </script></body></html>
