@@ -11,7 +11,7 @@ const send=(method,params={})=>new Promise((f,no)=>{const id=++n;wait.set(id,f);
 const js=async e=>{const r=await send("Runtime.evaluate",{expression:e,awaitPromise:true,returnByValue:true});if(r.result.exceptionDetails)throw new Error(JSON.stringify(r.result.exceptionDetails).slice(0,400));return r.result.result.value};
 const until=async(e,s=20)=>{for(let i=0;i<s*4;i++){try{if(await js(e))return true}catch{}await sleep(250)}return false};
 const HOOK=`{const O=window.Audio;window.Audio=function(...x){return window.A=new O(...x)}}
-  {const W=Worker;window.Worker=function(...x){const w=new W(...x);if(/wake/.test(x[0])){const t=Date.now();window.EAR=null;w.addEventListener("message",e=>{if(!e.data.hit)EAR=JSON.stringify(e.data)+" after ms "+(Date.now()-t)})}return w}}`;
+  {const W=Worker;window.Worker=function(...x){const w=new W(...x);if(/wake/.test(x[0])){const t=Date.now();window.EAR=null;w.addEventListener("message",e=>{if(e.data.ready||e.data.error)EAR=JSON.stringify(e.data)+" after ms "+(Date.now()-t)})}return w}}`;
 async function open(){
   sh(`am start -W -n ${APP}/.MainActivity`);await sleep(3000);
   for(let i=0;i<30;i++)try{
