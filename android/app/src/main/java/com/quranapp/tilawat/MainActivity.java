@@ -183,7 +183,7 @@ public class MainActivity extends Activity {
             });
         }
         @JavascriptInterface public void keepOn(boolean on) { runOnUiThread(() -> { if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); }); }
-        @JavascriptInterface public void listen() { runOnUiThread(() -> { if (heard()) hear(); else { listenAfter = true; requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 1); } }); }
+        @JavascriptInterface public void listen() { runOnUiThread(() -> { if (heard()) MainActivity.this.hear(); else { listenAfter = true; requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 1); } }); }
         /** Turns the words "Suno Quran" on or off, asking for the microphone the first time. Answered through quranWake. */
         @JavascriptInterface public void wake(boolean on) { runOnUiThread(() -> {
             wake = on && heard();
