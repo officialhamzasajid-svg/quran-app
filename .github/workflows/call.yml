@@ -26,7 +26,7 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    strategy: {fail-fast: false, matrix: {api: ["34", "37.2"]}}
+    strategy: {fail-fast: false, matrix: {api: ["31", "32", "33", "34", "35", "36", "37.0", "37.2"]}}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -47,4 +47,14 @@ jobs:
             adb install -r test.apk
             node test/phone.mjs
       - if: always()
-        run: for f in home ask call; do [ -f $f.png ] && convert $f.png -resize 360x -quality 60 $f.jpg && echo "IMG $f $(base64 -w0 $f.jpg)"; done || true
+        run: which convert >/dev/null || sudo apt-get install -yqq imagemagick >/dev/null; for f in home ask call; do [ -f $f.png ] && convert $f.png -resize 360x -quality 60 $f.jpg && echo "IMG $f $(base64 -w0 $f.jpg)"; done || true
+  publish:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {name: apks}
+      - env: {GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}"}
+        run: |
+          gh release view call >/dev/null 2>&1 || gh release create call --target "$GITHUB_SHA" --latest=false --title "Suno Call Android app" --notes "Android 12 aur us ke baad. Naam bolein aur call lag jaye, internet ke baghair. Speech model: facebook/wav2vec2-xlsr-53-espeak-cv-ft (Apache-2.0, Meta), 8-bit ONNX."
+          gh release upload call Suno-Call.apk --clobber

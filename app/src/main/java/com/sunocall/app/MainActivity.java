@@ -29,7 +29,7 @@ public class MainActivity extends Activity {
     private final ExecutorService work = Executors.newSingleThreadExecutor();
     private LinearLayout page, list; private TextView text; private Button again;
     private TextToSpeech voice; private boolean voiceOk; private Runnable after;
-    private Ear ear; private int turn, misses; private boolean front, asked; private File test;
+    private Ear ear; private int turn, misses; private boolean front, asked; private File test, reply;  // sound files in place of the microphone, debug build only
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -59,7 +59,7 @@ public class MainActivity extends Activity {
     @Override protected void onResume() {
         super.onResume(); front = true;
         boolean debug = (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0; String t = debug ? getIntent().getStringExtra("test") : null;
-        test = t == null ? null : new File(getFilesDir(), t);
+        test = t == null ? null : new File(getFilesDir(), t); t = debug ? getIntent().getStringExtra("reply") : null; reply = t == null ? null : new File(getFilesDir(), t);
         if (allowed()) listen(null);
         else if (!asked) { asked = true; requestPermissions(NEED, 1); }
         else needs();
@@ -85,7 +85,7 @@ public class MainActivity extends Activity {
         int me = ++turn; Ear mine = ear = new Ear();
         if (few == null) { list.removeAllViews(); show("Naam bolein\n\nCall Hamza"); }
         again.setText("Dobara bolein"); again.setOnClickListener(v -> { halt(); misses = 0; listen(null); });
-        File from = test; test = null;
+        File from = few != null ? reply : test; if (few != null) reply = null; else test = null;
         work.execute(() -> {
             try {
                 List<People.One> who = few != null ? few : People.read(this);
