@@ -263,7 +263,7 @@ final class Matcher {
         boolean odd() { return digits.matches("(03|\\+923|00923)\\d*") && !whole() || !digits.matches("\\+?\\d{3,15}"); }
         int spot = -1; double spotCost = 99, spotLead;       // "call NAME" somewhere among other talk
         boolean few;                                         // one of the few that were asked about
-        boolean spotted() { return spot >= 0 && spotCost < SPOT && spotLead > (few ? 1.2 : LEAD); }
+        boolean spotted() { return spot >= 0 && spotCost < SURE && spotLead > (few ? 1.2 : LEAD); }
         final List<Found> spots = new ArrayList<>();
         /** Names worth asking about, the likeliest first, three at most. */
         List<Integer> maybe() {
@@ -283,7 +283,7 @@ final class Matcher {
             "6", "che", "6", "cheh", "6", "siks", "7", "saat", "7", "sevan", "8", "aath", "8", "eit", "9", "nau", "9", "no", "9", "nain", "9", "nayn", "d", "dabal", "d", "dabl", "t", "tripal", "t", "tripl", "+", "plas"};
         for (int i = 0; i < w.length; i += 2) WORDS.add(new Word(w[i], w[i + 1]));
     }
-    static double SPOT = .8, LEAD = 3.3;
+    static double SPOT = .8, SURE = .5, LEAD = 3.3;
     private static final double EACH = -1.5;                 // a digit must earn its place
     /** The likeliest row of digits between pre (may start) and post (may end). */
     private static void number(Heard h, double[] pre, double[] post, Result res) {
