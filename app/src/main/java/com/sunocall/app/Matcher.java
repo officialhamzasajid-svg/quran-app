@@ -53,7 +53,7 @@ final class Matcher {
     }
 
     /* ---- names into sounds ---- */
-    static final class Sound { final int[] any; final boolean may; Sound(String any, boolean may) { String[] a = any.split("/"); this.any = new int[a.length]; for (int i = 0; i < a.length; i++) this.any[i] = ix(a[i]); this.may = may; } }
+    static final class Sound { final int[] any; final boolean may; Sound(Sound s, boolean may) { any = s.any; this.may = may; } Sound(String any, boolean may) { String[] a = any.split("/"); this.any = new int[a.length]; for (int i = 0; i < a.length; i++) this.any[i] = ix(a[i]); this.may = may; } }
     private static final String[][] TWO = {{"sh", "S"}, {"ch", "C"}, {"kh", "k/h"}, {"gh", "g"}, {"th", "t"}, {"ph", "f"}, {"dh", "d"}, {"bh", "b"}, {"zh", "z"}, {"ck", "k"}, {"oo", "u"}, {"ou", "u"}, {"ee", "i"}, {"ea", "i"}, {"aa", "a"},
         {"ai", "e/a"}, {"ay", "e/a"}, {"ei", "e"}, {"au", "o/a"}, {"aw", "o/a"}, {"ya", "y?a"}, {"ia", "i?a"}, {"q", "k"}, {"c", "k"}, {"w", "v"}, {"x", "k+s"}, {"y", "i"}, {"ue", "u"}};
     private static final Map<Character, String> UR = new HashMap<>();
@@ -67,9 +67,21 @@ final class Matcher {
         for (String w : name.trim().split("[\\s\\-_./]+")) {
             boolean urdu = false;
             for (int i = 0; i < w.length(); i++) if (w.charAt(i) >= 0x600 && w.charAt(i) <= 0x6ff) urdu = true;
-            if (urdu) urdu(w, r); else latin(w, r);
+            if (urdu) { urdu(w, r); continue; }
+            for (String p : w.split("(?<=\\d)(?=\\D)|(?<=\\D)(?=\\d)|(?<=\\p{Ll})(?=\\p{Lu})")) part(p, r);
         }
         return r;
+    }
+    private static final String[] LETTER = "e bi si di i ef ji ech ai je ke el em en o pi kiu ar es ti iu vi dabliu eks vai zed".split(" ");
+    private static final String[] COUNT = "ziro ek do tin char panch che sat ath nau".split(" ");
+    private static final Map<String, String> SHORTER = Map.of("dr", "daktar", "mr", "mistar", "mrs", "misiz", "md", "mohamad", "engr", "injinyar", "adv", "advoket", "st", "strit", "prof", "profesar");
+    private static void part(String w, List<Sound> r) {
+        String l = w.toLowerCase(Locale.ROOT);
+        if (SHORTER.containsKey(l)) { latin(SHORTER.get(l), r); return; }
+        if (w.matches("\\d{1,3}")) { List<Sound> d = new ArrayList<>(); for (char c : w.toCharArray()) latin(COUNT[c - '0'], d); for (Sound s : d) r.add(new Sound(s, true)); return; }   // "Ali 2": the number may be left out
+        // SM, PTCL, UBL: letter by letter
+        if (l.matches("[a-z]{1,5}") && (!l.matches(".*[aeiouy].*") || w.matches("[A-Z]{3}") && w.matches(".*[^AEIOUY]{2}.*"))) { for (char c : l.toCharArray()) latin(LETTER[c - 'a'], r); return; }
+        latin(w, r);
     }
     private static void latin(String w, List<Sound> r) {
         w = Normalizer.normalize(w, Normalizer.Form.NFD).toLowerCase(Locale.ROOT).replaceAll("[^a-z]", "");
@@ -138,14 +150,14 @@ final class Matcher {
 
     private static final List<List<Sound>> DIAL = List.of(turned("par kaal karo"), turned("pe kaal karo"), turned("ko kaal karo"), turned("milao"));
 
-    static final class Found { int index; double score; }
+    static final class Found { int index; double score, cost; }
     static final class Result {
         final List<Found> best = new ArrayList<>();          // the likeliest first
         double cost = 99, margin;                                  // how badly the best one fits, and how far ahead it is
         int sounds;                                          // how much was said at all
         String digits = ""; double number = NEG;             // a number, if that is what was said, and how well it fits
         double fit = 99;                                     // as cost, for the number
-        boolean clear() { return !best.isEmpty() && cost < .6 && margin > 1.5; }
+        boolean clear() { return !best.isEmpty() && (cost < .6 && margin > 1.5 || cost < .9 && margin > 6); }
         boolean isNumber() { return digits.replace("+", "").length() >= 3 && fit < .8 && number > name() + 8; }
         /** The beginning of a number: people stop for breath between the digits. */
         boolean begun() { return isNumber() || digits.matches("[0+].*") && fit < .5 && number > name() + 5; }
@@ -153,6 +165,17 @@ final class Matcher {
         boolean whole() { return digits.matches("03\\d{9}|\\+923\\d{9}|00923\\d{9}"); }
         /** A mobile number with digits missing or too many. */
         boolean odd() { return digits.matches("(03|\\+923|00923)\\d*") && !whole() || !digits.matches("\\+?\\d{3,15}"); }
+        int spot = -1; double spotCost = 99, spotLead;       // "call NAME" somewhere among other talk
+        boolean few;                                         // one of the few that were asked about
+        boolean spotted() { return spot >= 0 && spotCost < SPOT && spotLead > (few ? 1.2 : LEAD); }
+        final List<Found> spots = new ArrayList<>();
+        /** Names worth asking about, the likeliest first, three at most. */
+        List<Integer> maybe() {
+            List<Integer> o = new ArrayList<>();
+            if (!best.isEmpty() && cost <= 1.1) for (Found f : best) if (o.size() < 3 && f.score > best.get(0).score - 7) o.add(f.index);
+            if (o.isEmpty() && spotCost < SPOT) for (Found f : spots) if (o.size() < 3 && f.score > spots.get(0).score - 2) o.add(f.index);
+            return o;
+        }
         double name() { return best.isEmpty() ? NEG : best.get(0).score; }
     }
 
@@ -164,6 +187,7 @@ final class Matcher {
             "6", "che", "6", "cheh", "6", "siks", "7", "saat", "7", "sevan", "8", "aath", "8", "eit", "9", "nau", "9", "no", "9", "nain", "9", "nayn", "d", "dabal", "d", "dabl", "t", "tripal", "t", "tripl", "+", "plas"};
         for (int i = 0; i < w.length; i += 2) WORDS.add(new Word(w[i], w[i + 1]));
     }
+    static double SPOT = .8, LEAD = 3.3;
     private static final double EACH = -1.5;                 // a digit must earn its place
     /** The likeliest row of digits between pre (may start) and post (may end). */
     private static void number(Heard h, double[] pre, double[] post, Result res) {
@@ -244,7 +268,26 @@ final class Matcher {
             double[] till = end.clone(); for (List<Sound> c : DIAL) max(till, r.run(c, end), 0);
             number(h, pre, rev(till), res); res.fit = (free - res.number) / res.sounds;
         }
+        res.few = few; if (!res.clear()) spot(h, names, res);
         return res;
     }
+    /** Others may talk before and after: looks for "call NAME" anywhere, and weighs only that stretch against the best that could be heard there. */
+    private static void spot(Heard h, List<String> names, Result res) {
+        int T = h.T; double[] all = new double[T + 1], from = new double[T + 1]; Arrays.fill(from, NEG);
+        for (int t = 0; t < T; t++) { double m = h.blank[t]; for (double v : h.sound[t]) m = Math.max(m, v); all[t + 1] = all[t] + m; }
+        if (res.few) from = all;                             // the bare name is expected
+        else { for (List<Sound> c : CALL) max(from, h.run(c, all), 0); from = h.skip(from); }
+        for (int i = 0; i < names.size(); i++) {
+            List<Sound> ps = sounds(names.get(i)); int n = 0; for (Sound s : ps) if (!s.may) n++;
+            if (n < 2) continue;
+            double[] r = h.run(ps, from); double lost = -NEG; for (int t = 1; t <= T; t++) lost = Math.min(lost, all[t] - r[t]);
+            double s = n * LONGER - lost;                     // the longer name says more: "Hamza Sajid" before "Hamza"
+            Found f = new Found(); f.index = i; f.score = s; f.cost = lost / (n + 3); res.spots.add(f);
+        }
+        if (res.spots.isEmpty()) return;
+        res.spots.sort((a, b) -> Double.compare(b.score, a.score));
+        res.spot = res.spots.get(0).index; res.spotCost = res.spots.get(0).cost; res.spotLead = res.spots.size() > 1 ? res.spots.get(0).score - res.spots.get(1).score : 99;
+    }
+    static double LONGER = 1.8;
     private static double top(double[] a, double[] b) { double m = NEG; for (int i = 0; i < a.length; i++) m = Math.max(m, a[i] + b[i]); return m; }
 }

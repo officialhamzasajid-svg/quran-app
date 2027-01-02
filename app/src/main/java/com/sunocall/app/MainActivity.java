@@ -29,9 +29,9 @@ public class MainActivity extends Activity {
     private static final String[] NEED = {Manifest.permission.RECORD_AUDIO, Manifest.permission.READ_CONTACTS, Manifest.permission.CALL_PHONE};
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final ExecutorService work = Executors.newSingleThreadExecutor(), brain = Executors.newSingleThreadExecutor();
-    private LinearLayout page, list; private TextView text; private Button again, teller, side;
+    private LinearLayout page, list; private TextView text; private Button again, teller, side, copy;
     private TextToSpeech voice; private boolean voiceOk; private Runnable after; private AudioTrack track;
-    private Ear ear; private int turn, misses; private boolean front, asked, placing; private File test, reply;  // sound files in place of the microphone, debug build only
+    private Ear ear; private int turn; private boolean front, asked, placing; private File test, reply;  // sound files in place of the microphone, debug build only
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -46,6 +46,7 @@ public class MainActivity extends Activity {
         page.addView(sc, new LinearLayout.LayoutParams(-1, 0, 1));
         side = button("Side button se kholna: chalu karein", Color.rgb(255, 214, 0)); side.setTextSize(20); side.setMinHeight(dp(72)); page.addView(side); side.setOnClickListener(v -> startActivity(new Intent(this, Setup.class)));
         teller = button("", Color.LTGRAY); teller.setTextSize(20); teller.setMinHeight(dp(72)); page.addView(teller); teller.setOnClickListener(v -> tell());
+        copy = button("Naamon ki list copy karein", Color.LTGRAY); copy.setTextSize(20); copy.setMinHeight(dp(72)); page.addView(copy); copy.setOnClickListener(v -> copyNames());
         again = button("Dobara bolein", Color.WHITE); again.setMinHeight(dp(110)); page.addView(again);
         setContentView(page);
         voice = new TextToSpeech(this, s -> ui.post(() -> {
@@ -67,6 +68,7 @@ public class MainActivity extends Activity {
             Log.i(TAG, "opened by the side button"); Setup.came(this);
             if (debug && new File(getFilesDir(), "side.pcm").exists()) test = new File(getFilesDir(), "side.pcm");
         }
+        copy.setVisibility(allowed() && !getPreferences(0).getBoolean("copied", false) ? View.VISIBLE : View.GONE);
         side.setVisibility(Setup.ready(this) ? View.GONE : View.VISIBLE);
         begin();
     }
@@ -96,20 +98,20 @@ public class MainActivity extends Activity {
         if (ear != null) ear.stop();
         Clips.busy(this); int me = ++turn; Ear mine = ear = new Ear();
         if (few == null) { list.removeAllViews(); long ms = getPreferences(0).getLong("took", 0); show("Naam ya number bolein\n\nCall Hamza" + (ms > 0 ? String.format(Locale.US, "\n\nPichli dafa %.1f second lage", ms / 1000f) : "")); }
-        again.setText("Dobara bolein"); again.setOnClickListener(v -> { halt(); misses = 0; listen(null); });
+        again.setText("Dobara bolein"); again.setOnClickListener(v -> { halt(); listen(null); });
         File from = few != null ? reply : test; if (few != null) reply = null; else test = null;
         work.execute(() -> {
             try {
                 List<People.One> who = few != null ? few : People.read(this);
                 List<String> names = new ArrayList<>(); for (People.One o : who) names.add(o.name);
-                Matcher.Result r = mine.listen(few == null ? 8000 : 10000, from, () -> ui.post(() -> { if (me == turn) buzz(40); }), brain, x -> {
+                Matcher.Result r = mine.listen(from, () -> ui.post(() -> { if (me == turn) buzz(40); }), brain, x -> {
                     try {
                         Model m = Model.get(this); long t1 = SystemClock.elapsedRealtime(); float[][] l = m.run(x); long t2 = SystemClock.elapsedRealtime();
                         Matcher.Result f = m.matcher.find(l, names, few != null);
                         Log.i(TAG, "sound " + x.length / 16 + " ms, model " + (t2 - t1) + ", names " + names.size() + " in " + (SystemClock.elapsedRealtime() - t2) + " ms");
                         return f;
                     } catch (Exception e) { throw new RuntimeException(e); }
-                }, f -> clear(f, few != null) ? !goesOn(names, f.best.get(0).index) : few == null && f.isNumber() && f.whole(), f -> few == null && !f.clear() && f.begun(), () -> { try { Model.get(this).drop(); } catch (Exception e) { /* not loaded */ } });
+                }, f -> clear(f, few != null) ? !goesOn(names, f.best.get(0).index) : f.spotted() ? !goesOn(names, f.spot) : few == null && f.isNumber() && f.whole(), f -> few == null && !f.clear() && !f.spotted() && f.begun(), () -> { try { Model.get(this).drop(); } catch (Exception e) { /* not loaded */ } });
                 if (r == null) { ui.post(() -> { if (me == turn) { ear = null; if (few == null) silent(); } }); return; }
                 spokenAt = mine.ended;
                 ui.post(() -> { if (me == turn) { ear = null; decide(r, who, few != null); } });
@@ -120,24 +122,19 @@ public class MainActivity extends Activity {
         });
     }
     private volatile long spokenAt;
-    private static boolean clear(Matcher.Result r, boolean few) { return !r.best.isEmpty() && (few ? r.cost <= 1.1 && r.margin > .5 : r.cost < .6 && r.margin > 1.5); }
+    private static boolean clear(Matcher.Result r, boolean few) { return !r.best.isEmpty() && (few ? r.cost <= 1.1 && r.margin > .5 : r.clear()); }
     /** "Bilal", when there is a "Bilal Ahmed" too: the rest may still be coming. */
     private static boolean goesOn(List<String> names, int i) { String a = names.get(i).trim().toLowerCase(Locale.ROOT) + " "; for (String n : names) if (n.trim().toLowerCase(Locale.ROOT).startsWith(a)) return true; return false; }
     private void silent() { show("Kuch sunai nahi diya"); own("silent", null); }
     private void decide(Matcher.Result r, List<People.One> who, boolean few) {
         if (who.isEmpty() && !r.isNumber()) { show("Contacts mein koi number nahi"); own("nobody", null); return; }
-        if (!few && !clear(r, false) && r.isNumber()) { misses = 0; number(r); return; }
-        if (r.best.isEmpty() || r.cost > 1.1) {              // not a name from the contacts, or not speech
-            if (few) { listen(who); return; }
-            if (++misses < 2) { show("Samajh nahi aaya. Naam phir se bolein"); own("again", () -> listen(null)); }
-            else { misses = 0; show("Yeh naam contacts mein nahi mila"); own("absent", null); }
-            return;
+        if (!few && !clear(r, false) && r.isNumber()) { number(r); return; }
+        if (!clear(r, few) && r.spotted()) { call(who.get(r.spot), few); return; }   // picked out of other talk: the name is said first
+        if (!clear(r, few) && r.maybe().isEmpty()) {              // not a name from the contacts, or not speech
+            show("Samajh nahi aaya. Button daba kar phir se bolein"); own("again", null); return;   // in a noisy place it would be wrong to say that the name is not there
         }
-        misses = 0;
-        People.One first = who.get(r.best.get(0).index);
-        if (clear(r, few)) { call(first, few || r.margin > 3); return; }
-        List<People.One> some = new ArrayList<>(); double top = r.best.get(0).score;
-        for (Matcher.Found f : r.best) if (some.size() < 3 && f.score > top - 7) some.add(who.get(f.index));
+        if (clear(r, few)) { call(who.get(r.best.get(0).index), few || r.margin > 3); return; }
+        List<People.One> some = new ArrayList<>(); for (int i : r.maybe()) some.add(who.get(i));
         ask(some);
     }
     private void ask(List<People.One> some) {
@@ -165,7 +162,7 @@ public class MainActivity extends Activity {
     private void number(Matcher.Result r) {
         String d = r.digits, g = d.matches("0\\d{10}") ? d.substring(0, 4) + " " + d.substring(4, 7) + " " + d.substring(7) : d.replaceAll("(\\+?\\d{3})(?=\\d{2})", "$1 ");
         list.removeAllViews();
-        if (r.odd()) { show("Number poora nahi laga\n\n" + g + "\n\nPhir se bolein"); own("part", () -> listen(null)); return; }
+        if (r.odd()) { show("Number poora nahi laga\n\n" + g + "\n\nButton daba kar phir se bolein"); own("part", null); return; }
         People.One o = new People.One(); o.name = g; o.number = d; o.rank = -1;
         show("Is number par call\n\n" + g); buzz(80);
         again.setText("Rokein"); again.setOnClickListener(v -> { halt(); show("Call rok di"); again.setText("Dobara bolein"); again.setOnClickListener(w -> listen(null)); });
@@ -192,6 +189,15 @@ public class MainActivity extends Activity {
             startActivityForResult(r.createRequestRoleIntent(RoleManager.ROLE_CALL_SCREENING), 2); return;
         }
         tellerText(); show(on ? "Band ho gaya" : "Chalu ho gaya. Ab call aane par naam bola jayega");
+    }
+
+    /** Only the names, without numbers, for the owner to paste where they choose. */
+    private void copyNames() {
+        halt(); StringBuilder s = new StringBuilder(); int n = 0;
+        for (People.One o : People.read(this)) { s.append(o.name.trim()).append('\n'); n++; }
+        getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("Naam", s));
+        getPreferences(0).edit().putBoolean("copied", true).apply(); copy.setVisibility(View.GONE);
+        show(n + " naam copy ho gaye. Ab jahan bhejne hain wahan paste karein"); page.announceForAccessibility(text.getText());
     }
 
     /* ---- voice, touch, look ---- */
