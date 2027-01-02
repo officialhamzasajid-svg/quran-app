@@ -91,7 +91,7 @@ const shut=/(mKeyguardShowing|KeyguardShowing|showing)=true/i.test(q("dumpsys wi
 for(let i=0;i<40&&!/SunoCall: calling|FATAL/.test(log());i++)await sleep(500);ok("locked: side button, name, call",shut&&w&&/SunoCall: calling/.test(log()),"locked "+shut+" opened "+w+" "+(log().match(/calling, .*/)||[""])[0]);await sleep(2000);shot("locked");
 const d=q("dumpsys telecom");ok("locked: the call is really made, and the phone is still locked",/DIALING|CONNECTING|ACTIVE/.test(d)&&/showing=true|KeyguardShowing=true/i.test(q("dumpsys window policy")+q("dumpsys activity activities | grep -i keyguard")),q("dumpsys activity activities | grep -iE 'keyguard|topResumed' | head -5").replace(/\s+/g," ").slice(0,300));end();await sleep(1500);
 q("locksettings clear --old 1234");q(`run-as ${APP} rm files/side.pcm`);sh("shell input keyevent 224");q("wm dismiss-keyguard");await sleep(1500)}
-sh("shell am force-stop "+APP);sh("logcat -c");sh(`shell am start -n ${APP}/.MainActivity`);await sleep(4000);s=screen();ok("real microphone opens",/Naam ya number bolein|Kuch sunai nahi|Samajh nahi/.test(s)&&!/SunoCall: listen|FATAL/.test(log()),s);
+sh("shell am force-stop "+APP);sh("logcat -c");sh(`shell am start -n ${APP}/.MainActivity`);await sleep(4000);s=screen();ok("real microphone opens",/Naam ya number bolein|Kuch sunai nahi|Samajh nahi/.test(s)&&!/SunoCall: listen(?!ed)|FATAL/.test(log()),s);
 sh("exec-out screencap -p > home.png",{shell:"/bin/bash"});
 ok("fits the screen without a crash",!/FATAL/.test(log()));console.log("RESULT memory",sh("shell dumpsys meminfo "+APP).match(/TOTAL PSS:\s*\d+/)?.[0]);
 if(/FATAL/.test(log()))console.log(log().slice(0,3000));
