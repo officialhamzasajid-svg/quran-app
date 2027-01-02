@@ -694,4 +694,12 @@ document.addEventListener("click",e=>{
 });
 
 applySpeed();drawLists();drawChoices();show();showSave();showResume();
+
+/* ---- which version this is: always in the Qari menu, and spoken once when a new one has arrived ---- */
+const VERSION=26,MADE="2 January 2027";      // goes up together with NAME in sw.js and ?v= in index.html
+$("version").textContent=`App version ${VERSION}, ${MADE}`;
+if(store.get("quran.version",0)!==VERSION){
+  if(saved)setTimeout(()=>{if(!rec&&!wanted)say(`App update ho gayi. Version ${VERSION}.`)},1500);
+  store.set("quran.version",VERSION);
+}
 }
