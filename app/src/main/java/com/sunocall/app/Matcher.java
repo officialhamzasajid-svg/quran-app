@@ -136,11 +136,70 @@ final class Matcher {
     private static final List<List<Sound>> CALL = List.of(sounds("kaal"), sounds("kol"));
     private static final List<List<Sound>> AFTER = List.of(turned("ko kaal karo"), turned("ko kol karo"), turned("ko kaal"), turned("ko fon karo"));
 
+    private static final List<List<Sound>> DIAL = List.of(turned("par kaal karo"), turned("pe kaal karo"), turned("ko kaal karo"), turned("milao"));
+
     static final class Found { int index; double score; }
     static final class Result {
         final List<Found> best = new ArrayList<>();          // the likeliest first
-        double cost = 99, margin;                            // how badly the best one fits, and how far ahead it is
+        double cost = 99, margin;                                  // how badly the best one fits, and how far ahead it is
         int sounds;                                          // how much was said at all
+        String digits = ""; double number = NEG;             // a number, if that is what was said, and how well it fits
+        double fit = 99;                                     // as cost, for the number
+        boolean clear() { return !best.isEmpty() && cost < .6 && margin > 1.5; }
+        boolean isNumber() { return digits.replace("+", "").length() >= 3 && fit < .8 && number > name() + 8; }
+        /** The beginning of a number: people stop for breath between the digits. */
+        boolean begun() { return isNumber() || digits.matches("[0+].*") && fit < .5 && number > name() + 5; }
+        /** Nothing more is to come: a Pakistani mobile number with all its digits. */
+        boolean whole() { return digits.matches("03\\d{9}|\\+923\\d{9}|00923\\d{9}"); }
+        /** A mobile number with digits missing or too many. */
+        boolean odd() { return digits.matches("(03|\\+923|00923)\\d*") && !whole() || !digits.matches("\\+?\\d{3,15}"); }
+        double name() { return best.isEmpty() ? NEG : best.get(0).score; }
+    }
+
+    /* ---- a number, digit by digit, in Urdu or English ---- */
+    private static final class Word { final String says; final List<Sound> ps; Word(String says, String as) { this.says = says; ps = sounds(as); } }
+    private static final List<Word> WORDS = new ArrayList<>();
+    static {
+        String[] w = {"0", "ziro", "0", "zero", "0", "zro", "0", "jiro", "0", "sifar", "1", "ek", "1", "aik", "1", "van", "2", "do", "2", "tu", "3", "tin", "3", "tri", "3", "sri", "4", "char", "4", "for", "4", "fo", "5", "panch", "5", "paanch", "5", "pan", "5", "pa", "5", "faiv", "5", "fav",
+            "6", "che", "6", "cheh", "6", "siks", "7", "saat", "7", "sevan", "8", "aath", "8", "eit", "9", "nau", "9", "no", "9", "nain", "9", "nayn", "d", "dabal", "d", "dabl", "t", "tripal", "t", "tripl", "+", "plas"};
+        for (int i = 0; i < w.length; i += 2) WORDS.add(new Word(w[i], w[i + 1]));
+    }
+    private static final double EACH = -1.5;                 // a digit must earn its place
+    /** The likeliest row of digits between pre (may start) and post (may end). */
+    private static void number(Heard h, double[] pre, double[] post, Result res) {
+        int T = h.T, W = WORDS.size(); double[][] N = new double[W][], B = new double[W][]; int[][] at = new int[W][], bt = new int[W][];
+        for (int w = 0; w < W; w++) { int n = WORDS.get(w).ps.size() + 1; N[w] = new double[n]; B[w] = new double[n]; Arrays.fill(N[w], NEG); Arrays.fill(B[w], NEG); at[w] = new int[n]; bt[w] = new int[n]; }
+        double[] end = new double[T + 1]; int[] word = new int[T + 1], from = new int[T + 1]; Arrays.fill(end, NEG); Arrays.fill(from, -1);
+        double[] r = new double[16]; int[] rt = new int[16];
+        for (int t = 0; t < T; t++) {
+            double start = Math.max(pre[t], end[t] + EACH);
+            for (int w = 0; w < W; w++) {
+                List<Sound> ps = WORDS.get(w).ps; int n = ps.size(); double[] a = N[w], b = B[w]; int[] ta = at[w], tb = bt[w];
+                if (start > b[0]) { b[0] = start; tb[0] = t; }
+                for (int i = 0; i <= n; i++) {
+                    if (a[i] > b[i]) { r[i] = a[i]; rt[i] = ta[i]; } else { r[i] = b[i]; rt[i] = tb[i]; }
+                    double stay = r[i]; int st = rt[i];
+                    if (i > 0) { double v = r[i - 1] + (ps.get(i - 1).may ? SKIP : i == n ? LAST : DEL); if (v > r[i]) { r[i] = v; rt[i] = rt[i - 1]; } }
+                    b[i] = stay + h.inside[t]; tb[i] = st;
+                }
+                for (int i = n; i > 0; i--) {
+                    double e = NEG; for (int c : ps.get(i - 1).any) e = Math.max(e, h.sound[t][c]);
+                    if (r[i - 1] > a[i]) { a[i] = r[i - 1]; ta[i] = rt[i - 1]; }
+                    a[i] += e;
+                }
+                a[0] = NEG;
+                double v = Math.max(a[n], b[n]); int vt = a[n] > b[n] ? ta[n] : tb[n];
+                double u = Math.max(a[n - 1], b[n - 1]) + (ps.get(n - 1).may ? SKIP : LAST); if (u > v) { v = u; vt = a[n - 1] > b[n - 1] ? ta[n - 1] : tb[n - 1]; }
+                if (v > end[t + 1]) { end[t + 1] = v; word[t + 1] = w; from[t + 1] = vt; }
+            }
+        }
+        int last = -1; double top = NEG; for (int t = 1; t <= T; t++) if (end[t] + post[t] > top) { top = end[t] + post[t]; last = t; }
+        if (last < 0 || top < NEG / 2) return;
+        ArrayDeque<String> said = new ArrayDeque<>();
+        for (int t = last; t > 0 && from[t] >= 0; ) { said.addFirst(WORDS.get(word[t]).says); int f = from[t]; if (pre[f] >= end[f] + EACH) break; t = f; }
+        StringBuilder o = new StringBuilder(); int times = 1;
+        for (String x : said) if (x.equals("d")) times = 2; else if (x.equals("t")) times = 3; else { for (int i = 0; i < times; i++) o.append(x); times = 1; }
+        res.digits = o.toString(); res.number = top;
     }
     /** logits: [time][model sound]; names: what may be said; few: an answer to "which one?", so the bare name is expected */
     Result find(float[][] logits, List<String> names, boolean few) {
@@ -180,6 +239,10 @@ final class Matcher {
         if (!res.best.isEmpty()) {
             double s = res.best.get(0).score; res.cost = (free - s) / res.sounds;
             res.margin = res.best.size() > 1 ? s - res.best.get(1).score : 99;
+        }
+        if (!few && !res.clear()) {                          // no name fits well: a number? A clear name never waits for this.
+            double[] till = end.clone(); for (List<Sound> c : DIAL) max(till, r.run(c, end), 0);
+            number(h, pre, rev(till), res); res.fit = (free - res.number) / res.sounds;
         }
         return res;
     }

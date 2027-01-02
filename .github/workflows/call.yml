@@ -54,7 +54,7 @@ jobs:
             adb install -r test.apk
             node test/phone.mjs
       - if: always()
-        run: which convert >/dev/null || sudo apt-get install -yqq imagemagick >/dev/null; for f in home ask call teller setup1 settings chosen setup2 power setup3 locked; do [ -f $f.png ] && convert $f.png -resize 360x -quality 60 $f.jpg && echo "IMG $f $(base64 -w0 $f.jpg)"; done || true
+        run: which convert >/dev/null || sudo apt-get install -yqq imagemagick >/dev/null; for f in home ask call teller setup1 settings chosen setup2 power setup3 locked readback number; do [ -f $f.png ] && convert $f.png -resize 360x -quality 60 $f.jpg && echo "IMG $f $(base64 -w0 $f.jpg)"; done || true
   publish:
     needs: test
     runs-on: ubuntu-latest

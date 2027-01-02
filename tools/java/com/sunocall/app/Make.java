@@ -5,7 +5,7 @@ import java.nio.channels.FileChannel;
 import java.nio.file.*;
 import java.util.*;
 
-/** On a computer: makes the app's fixed sentences. voice files, list of "file text", folder for the sounds; a "+" before the text: a bare name. */
+/** On a computer: makes the app's fixed sentences. voice files, list of "file text", folder for the sounds; a "+" before the text: a bare name. The digits in the app were trimmed of their silence afterwards. */
 public class Make {
     public static void main(String[] a) throws Exception {
         long t = System.nanoTime();

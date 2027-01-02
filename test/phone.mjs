@@ -20,7 +20,7 @@ people.forEach(([n,t],i)=>{
 });
 for(const p of ["RECORD_AUDIO","READ_CONTACTS","CALL_PHONE"])sh(`shell pm grant ${APP} android.permission.${p}`);
 const perms=sh("shell dumpsys package "+APP);ok("no internet permission",!/android\.permission\.(INTERNET|ACCESS_NETWORK)/.test(perms));
-for(const f of ["sure","which","turned","absent","reply"]){sh(`push test/${f}.pcm /data/local/tmp/${f}.pcm`);sh(`shell "run-as ${APP} mkdir -p files; cat /data/local/tmp/${f}.pcm | run-as ${APP} sh -c 'cat > files/${f}.pcm'"`)}
+for(const f of ["sure","which","turned","absent","reply","number","slow","part"]){sh(`push test/${f}.pcm /data/local/tmp/${f}.pcm`);sh(`shell "run-as ${APP} mkdir -p files; cat /data/local/tmp/${f}.pcm | run-as ${APP} sh -c 'cat > files/${f}.pcm'"`)}
 const all=()=>{for(let i=0;i<4;i++)try{sh("shell uiautomator dump /sdcard/u.xml");return [...sh("shell cat /sdcard/u.xml").matchAll(/<node [^>]*>/g)].map(m=>{const g=k=>m[0].match(new RegExp(` ${k}="([^"]*)"`))?.[1]||"";const b=(g("bounds").match(/\d+/g)||[0,0,0,0]).map(Number);return {t:(g("text")||g("content-desc")).replace(/&#10;/g," "),x:(b[0]+b[2])>>1,y:(b[1]+b[3])>>1}}).filter(n=>n.t)}catch(e){}return []};
 const see=async(re,s=12)=>{for(let i=0;i<s;i++){const n=all(),w=n.find(x=>x.t==="Wait");if(w){sh(`shell input tap ${w.x} ${w.y}`);continue}const f=n.find(x=>re.test(x.t));if(f)return f;await sleep(700)}console.log("RESULT on screen:",all().map(x=>x.t).join(" | ").slice(0,700));return null};
 const tap=async(re,s)=>{const n=await see(re,s);if(n){sh(`shell input tap ${n.x} ${n.y}`);await sleep(1500)}return n},shot=f=>{try{sh(`exec-out screencap -p > ${f}.png`,{shell:"/bin/bash"})}catch(e){}};
@@ -54,6 +54,10 @@ await say("which",/names \d+ in|FATAL/);await sleep(2500);let s=screen();ok("onl
 sh("exec-out screencap -p > ask.png",{shell:"/bin/bash"});
 ok("answered by voice: calls the one chosen",await say("which",/SunoCall: calling|FATAL/,60,"--es reply reply.pcm"));await sleep(2500);{const d=sh("shell dumpsys telecom")+sh("shell dumpsys activity activities");ok("call screen after the answer",/InCallActivity/.test(d))}end();await sleep(1500);
 await say("absent",/names \d+ in|FATAL/);await sleep(2500);s=screen();ok("a name that is not there: no call",!/SunoCall: calling/.test(log()),s);
+// a number that is not in the contacts
+for(const [f,d] of [["number","03398259791"],["slow","03322002387"]]){const c=await say(f,/SunoCall: calling|FATAL/,70),l=log();await sleep(2500);const t=sh("shell dumpsys activity activities")+sh("shell dumpsys telecom");shot(f);const on=all().map(x=>x.t).join(" ").replace(/\D/g,"");ok("number said"+(f==="slow"?", with a long pause in it":"")+": read back, then called",c&&!/FATAL/.test(l)&&/InCallActivity/.test(t)&&on.includes(d.slice(1)),(l.match(/sound .*|app's voice.*|calling, .*/g)||[]).join(" | ")+" | "+on.slice(0,60));end();await sleep(2000)}
+await say("number",/app's voice|FATAL/);s=screen();shot("readback");ok("read back on screen, can be stopped",/Is number par call/.test(s)&&/Rokein/.test(s),s);await tap(/^Rokein$/,3);await sleep(7000);ok("stopped: no call",!/SunoCall: calling/.test(log()),screen());
+await say("part",/app's voice|FATAL/);s=screen();ok("digits missing: no call, asks again",/poora nahi/.test(s)&&!/SunoCall: calling/.test(log()),s);
 // who is calling
 const ring=async(n,secs)=>{sh("logcat -c");sh("emu gsm call "+n);await sleep(secs*1000);const l=log();return l};
 const vol=()=>+(sh("shell dumpsys audio").match(/STREAM_MUSIC:[\s\S]*?streamVolume:\s*(\d+)/)||[])[1];
@@ -80,7 +84,7 @@ const shut=/(mKeyguardShowing|KeyguardShowing|showing)=true/i.test(q("dumpsys wi
 for(let i=0;i<40&&!/SunoCall: calling|FATAL/.test(log());i++)await sleep(500);ok("locked: side button, name, call",shut&&w&&/SunoCall: calling/.test(log()),"locked "+shut+" opened "+w+" "+(log().match(/calling, .*/)||[""])[0]);await sleep(2000);shot("locked");
 const d=q("dumpsys telecom");ok("locked: the call is really made, and the phone is still locked",/DIALING|CONNECTING|ACTIVE/.test(d)&&/showing=true|KeyguardShowing=true/i.test(q("dumpsys window policy")+q("dumpsys activity activities | grep -i keyguard")),q("dumpsys activity activities | grep -iE 'keyguard|topResumed' | head -5").replace(/\s+/g," ").slice(0,300));end();await sleep(1500);
 q("locksettings clear --old 1234");q(`run-as ${APP} rm files/side.pcm`);sh("shell input keyevent 224");q("wm dismiss-keyguard");await sleep(1500)}
-sh("shell am force-stop "+APP);sh("logcat -c");sh(`shell am start -n ${APP}/.MainActivity`);await sleep(4000);s=screen();ok("real microphone opens",/Naam bolein/.test(s)&&!/SunoCall: listen|FATAL/.test(log()),s);
+sh("shell am force-stop "+APP);sh("logcat -c");sh(`shell am start -n ${APP}/.MainActivity`);await sleep(4000);s=screen();ok("real microphone opens",/Naam ya number bolein/.test(s)&&!/SunoCall: listen|FATAL/.test(log()),s);
 sh("exec-out screencap -p > home.png",{shell:"/bin/bash"});
 ok("fits the screen without a crash",!/FATAL/.test(log()));console.log("RESULT memory",sh("shell dumpsys meminfo "+APP).match(/TOTAL PSS:\s*\d+/)?.[0]);
 if(/FATAL/.test(log()))console.log(log().slice(0,3000));

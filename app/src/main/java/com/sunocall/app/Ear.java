@@ -24,9 +24,9 @@ final class Ear {
         return brain.submit(() -> think.apply(x));
     }
 
-    /** What was made of what was said, or null: nothing was said in time, or stopped. `test` stands in for the microphone in debug builds. */
+    /** wait: it is a number that may not be finished, so longer pauses are allowed. What was made of what was said, or null: nothing was said in time, or stopped. `test` stands in for the microphone in debug builds. */
     @SuppressLint("MissingPermission")                       // the caller checks
-    <T> T listen(int waitMs, File test, Runnable open, ExecutorService brain, Function<float[], T> think, Predicate<T> sure, Runnable drop) throws Exception {
+    <T> T listen(int waitMs, File test, Runnable open, ExecutorService brain, Function<float[], T> think, Predicate<T> sure, Predicate<T> wait, Runnable drop) throws Exception {
         AudioRecord mic = null; AcousticEchoCanceler echo = null; InputStream in = null;
         try {
             if (test != null) in = new BufferedInputStream(new FileInputStream(test));
@@ -40,8 +40,8 @@ final class Ear {
                 if (mic.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING) throw new IOException("mic");
             }
             open.run();
-            short[] all = new short[RATE * 15]; int n = 0, loud = 0, quiet = 0, begin = -1; double floor = -1; byte[] raw = new byte[STEP * 2];
-            Future<T> idea = null; int more = 0; long tick = SystemClock.elapsedRealtime();
+            short[] all = new short[RATE * 24]; int n = 0, loud = 0, quiet = 0, begin = -1; double floor = -1; byte[] raw = new byte[STEP * 2];
+            Future<T> idea = null; int more = 0; boolean over = false, slow = false; long tick = SystemClock.elapsedRealtime();
             while (!stop && n + STEP <= all.length) {
                 if (in != null) {
                     int got = 0; while (got < raw.length) { int r = in.read(raw, got, raw.length - got); if (r < 0) break; got += r; }
@@ -60,10 +60,12 @@ final class Ear {
                 if (begin < 0 && loud >= 6) begin = Math.max(0, n - STEP * 30);
                 if (begin < 0 && n > waitMs * (RATE / 1000)) return null;
                 if (begin < 0) continue;
-                if (idea != null && more >= 3) { idea.cancel(false); drop.run(); idea = null; }   // not finished speaking after all
+                if (!over && idea != null && more >= 3) { idea.cancel(false); drop.run(); idea = null; }   // not finished speaking after all
                 if (idea == null && quiet >= 10) { idea = give(brain, think, all, begin, n); more = 0; }
                 if (idea != null && quiet >= 12 && idea.isDone()) { T t = idea.get(); if (sure.test(t)) return t; }
-                if (quiet >= 35 || n - begin > RATE * 7) break;                                   // 0.7 s of quiet
+                if (slow) { if (quiet >= 80 || n - begin > RATE * 14) break; continue; }
+                if (!over && (quiet >= 35 || n - begin > RATE * 7)) { over = true; if (idea == null) { idea = give(brain, think, all, begin, n); more = 0; } }   // 0.7 s of quiet
+                if (over && idea.isDone()) { T t = idea.get(); if (!wait.test(t)) return t; slow = true; over = false; }
             }
             if (stop || begin < 0) { if (idea != null) drop.run(); return null; }
             return (idea != null ? idea : give(brain, think, all, begin, n)).get();

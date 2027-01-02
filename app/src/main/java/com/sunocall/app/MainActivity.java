@@ -95,7 +95,7 @@ public class MainActivity extends Activity {
     private void listen(List<People.One> few) {
         if (ear != null) ear.stop();
         Clips.busy(this); int me = ++turn; Ear mine = ear = new Ear();
-        if (few == null) { list.removeAllViews(); long ms = getPreferences(0).getLong("took", 0); show("Naam bolein\n\nCall Hamza" + (ms > 0 ? String.format(Locale.US, "\n\nPichli dafa %.1f second lage", ms / 1000f) : "")); }
+        if (few == null) { list.removeAllViews(); long ms = getPreferences(0).getLong("took", 0); show("Naam ya number bolein\n\nCall Hamza" + (ms > 0 ? String.format(Locale.US, "\n\nPichli dafa %.1f second lage", ms / 1000f) : "")); }
         again.setText("Dobara bolein"); again.setOnClickListener(v -> { halt(); misses = 0; listen(null); });
         File from = few != null ? reply : test; if (few != null) reply = null; else test = null;
         work.execute(() -> {
@@ -109,7 +109,7 @@ public class MainActivity extends Activity {
                         Log.i(TAG, "sound " + x.length / 16 + " ms, model " + (t2 - t1) + ", names " + names.size() + " in " + (SystemClock.elapsedRealtime() - t2) + " ms");
                         return f;
                     } catch (Exception e) { throw new RuntimeException(e); }
-                }, f -> clear(f, few != null) && !goesOn(names, f.best.get(0).index), () -> { try { Model.get(this).drop(); } catch (Exception e) { /* not loaded */ } });
+                }, f -> clear(f, few != null) ? !goesOn(names, f.best.get(0).index) : few == null && f.isNumber() && f.whole(), f -> few == null && !f.clear() && f.begun(), () -> { try { Model.get(this).drop(); } catch (Exception e) { /* not loaded */ } });
                 if (r == null) { ui.post(() -> { if (me == turn) { ear = null; if (few == null) silent(); } }); return; }
                 spokenAt = mine.ended;
                 ui.post(() -> { if (me == turn) { ear = null; decide(r, who, few != null); } });
@@ -125,7 +125,8 @@ public class MainActivity extends Activity {
     private static boolean goesOn(List<String> names, int i) { String a = names.get(i).trim().toLowerCase(Locale.ROOT) + " "; for (String n : names) if (n.trim().toLowerCase(Locale.ROOT).startsWith(a)) return true; return false; }
     private void silent() { show("Kuch sunai nahi diya"); own("silent", null); }
     private void decide(Matcher.Result r, List<People.One> who, boolean few) {
-        if (who.isEmpty()) { show("Contacts mein koi number nahi"); own("nobody", null); return; }
+        if (who.isEmpty() && !r.isNumber()) { show("Contacts mein koi number nahi"); own("nobody", null); return; }
+        if (!few && !clear(r, false) && r.isNumber()) { misses = 0; number(r); return; }
         if (r.best.isEmpty() || r.cost > 1.1) {              // not a name from the contacts, or not speech
             if (few) { listen(who); return; }
             if (++misses < 2) { show("Samajh nahi aaya. Naam phir se bolein"); own("again", () -> listen(null)); }
@@ -160,9 +161,20 @@ public class MainActivity extends Activity {
         if (now) { if (place(o)) name(o.name, this::finish); }
         else name(o.name, () -> { if (front && place(o)) finish(); });   // done: when the call ends, the microphone does not open again
     }
+    /** A number that was said: one wrong digit reaches a stranger, so it is read back first, with time to stop. */
+    private void number(Matcher.Result r) {
+        String d = r.digits, g = d.matches("0\\d{10}") ? d.substring(0, 4) + " " + d.substring(4, 7) + " " + d.substring(7) : d.replaceAll("(\\+?\\d{3})(?=\\d{2})", "$1 ");
+        list.removeAllViews();
+        if (r.odd()) { show("Number poora nahi laga\n\n" + g + "\n\nPhir se bolein"); own("part", () -> listen(null)); return; }
+        People.One o = new People.One(); o.name = g; o.number = d; o.rank = -1;
+        show("Is number par call\n\n" + g); buzz(80);
+        again.setText("Rokein"); again.setOnClickListener(v -> { halt(); show("Call rok di"); again.setText("Dobara bolein"); again.setOnClickListener(w -> listen(null)); });
+        again.performAccessibilityAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null);   // a double tap anywhere stops it
+        int me = turn; play(Clips.digits(this, g), () -> ui.postDelayed(() -> { if (me == turn && front && place(o)) { list.removeAllViews(); show("Calling\n\n" + g); finish(); } }, 1500));
+    }
     private boolean place(People.One o) {
         long ms = SystemClock.elapsedRealtime() - spokenAt; Log.i(TAG, "calling, " + ms + " ms after the last word");
-        getPreferences(0).edit().putLong("took", ms).apply();
+        if (o.rank >= 0) getPreferences(0).edit().putLong("took", ms).apply();
         try { placing = true; getSystemService(TelecomManager.class).placeCall(Uri.fromParts("tel", o.number, null), new Bundle()); return true; }
         catch (RuntimeException e) { placing = false; Log.e(TAG, "call", e); show("Call nahi lag saki"); own("failed", null); return false; }
     }

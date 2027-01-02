@@ -26,6 +26,12 @@ final class Clips {
     static short[] own(Context c, String n) {
         try (android.content.res.AssetFileDescriptor f = c.getAssets().openFd("say/" + n + ".pcm"); DataInputStream in = new DataInputStream(f.createInputStream())) { byte[] b = new byte[(int) f.getLength()]; in.readFully(b); return pcm(b); } catch (IOException e) { Log.e("SunoCall", "sentence " + n, e); return new short[0]; }
     }
+    /** A phone number, digit by digit, with a breath between the groups. */
+    static short[] digits(Context c, String groups) {
+        List<short[]> l = new ArrayList<>(); int n = 0;
+        for (char d : groups.toCharArray()) { short[] s = d == ' ' ? new short[Speech.RATE * 3 / 20] : own(c, d == '+' ? "plus" : "d" + d); l.add(s); n += s.length; }
+        short[] r = new short[n]; n = 0; for (short[] s : l) { System.arraycopy(s, 0, r, n, s.length); n += s.length; } return r;
+    }
     /** A contact's name, or null: not made yet, or nothing in it that can be said. */
     static short[] name(Context c, String name) {
         String h = spell(c).of(name); if (h.isEmpty()) return null;
