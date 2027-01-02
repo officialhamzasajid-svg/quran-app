@@ -12,7 +12,7 @@ console.log("RESULT this app",sh("install naam.apk").trim().slice(-80));sh(`shel
 ok("says what it will do",!!await see(/Suno Quran ho jayega/));shot("first");await tap(/^Naam badlein$/);
 const leave=process.env.LEAVE==="yes",re=/^Always allow$|Allow from this source|Allow permission/i,src=leave?await see(re,25):await tap(re,25);ok("asks for the permission"+(leave?", left as it is":""),!!src);await z(1200);shot("allow");sh("shell input keyevent 4");
 const t=Date.now();let up=null;
-for(let i=0;i<4&&!up;i++){const n=await see(/^Update$|^Allow$|^Allow once$|^Just once$|^Continue$|^Settings$/,i?15:60);if(!n)break;console.log("RESULT screen:",nodes().map(x=>x.t).join(" | ").slice(0,300));if(n.t==="Update"){up=n;break}shot("extra");sh(`shell input tap ${n.x} ${n.y}`);await z(1500);if(n.t==="Settings"){await tap(re,15);await z(800);sh("shell input keyevent 4");await z(1500)}}
+for(let i=0;i<5&&!up;i++){const n=await see(/^Update$|^Only this time$|^Settings$|^Dobara koshish karein$/,i?30:60);if(!n)break;console.log("RESULT screen:",nodes().map(x=>x.t).join(" | ").slice(0,300));if(n.t==="Update"){up=n;break}shot("extra");sh(`shell input tap ${n.x} ${n.y}`);await z(1500);if(n.t==="Settings"){await tap(re,15);await z(800);sh("shell input keyevent 4");await z(1500)}}
 ok("Android offers the update, no internet",!!up,"after s "+(Date.now()-t)/1000);shot("update");if(!up){console.log("RESULT notes",sh("logcat -d -s SunoNaam:V").slice(-900));process.exit(1)}sh(`shell input tap ${up.x} ${up.y}`);
 ok("says it is done",!!await see(/Ho gaya/,120),"after s "+(Date.now()-t)/1000);shot("done");
 const now=info(),path=sh("shell pm path "+Q).trim().replace("package:",""),sum=sh("shell sha256sum "+path).slice(0,64);
