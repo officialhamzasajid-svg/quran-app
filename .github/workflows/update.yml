@@ -2,7 +2,7 @@ name: Suno Call update
 on: {push: {branches: [claude/call-update]}}
 permissions: {contents: write, actions: read}
 concurrency: {group: call-update, cancel-in-progress: true}
-env: {NEW_RUN: "53308737056", OLD_RUN: "53301262051", VER: "11"}
+env: {NEW_RUN: "53318023781", OLD_RUN: "53308737056", OLDER_RUN: "53301262051", VER: "16"}
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -18,29 +18,34 @@ jobs:
         with: {name: apks, run-id: "${{ env.NEW_RUN }}", github-token: "${{ github.token }}", path: new}
       - uses: actions/download-artifact@v4
         with: {name: apks, run-id: "${{ env.OLD_RUN }}", github-token: "${{ github.token }}", path: old}
+      - uses: actions/download-artifact@v4
+        with: {name: apks, run-id: "${{ env.OLDER_RUN }}", github-token: "${{ github.token }}", path: older}
       - id: plan
         run: |
-          echo "a9f241e4996acd744132423a7eadf16d7bc44cc99bcb83c7327ef15322851f8b  old/Suno-Call.apk" | sha256sum -c
+          echo "3e02a044f666e0c85980455a6a78824dcfbfcc397e0fda8aa467236c93aeb672  old/Suno-Call.apk" | sha256sum -c
+          echo "a9f241e4996acd744132423a7eadf16d7bc44cc99bcb83c7327ef15322851f8b  older/Suno-Call.apk" | sha256sum -c
           curl -fsSL --retry 5 -o released.apk https://github.com/officialhamzasajid-svg/quran-app/releases/download/call/Suno-Call.apk && cmp released.apk new/Suno-Call.apk && echo "RESULT the plan makes the released file"
-          mkdir -p app/src/main/assets; python3 plan.py $VER new/Suno-Call.apk old/Suno-Call.apk app/src/main/assets
+          mkdir -p app/src/main/assets; python3 plan.py $VER new/Suno-Call.apk old/Suno-Call.apk older/Suno-Call.apk app/src/main/assets
           echo "want=$(sha256sum new/Suno-Call.apk | cut -c1-64)" >> $GITHUB_OUTPUT
       - env: {BUILD: "${{ github.run_number }}"}
-        run: gradle --console=plain -q assembleRelease && cp app/build/outputs/apk/release/app-release.apk naam.apk && mv old/Suno-Call.apk old.apk && ls -l *.apk && echo "RESULT size $(stat -c %s naam.apk)"
+        run: gradle --console=plain -q assembleRelease && cp app/build/outputs/apk/release/app-release.apk naam.apk && mv old/Suno-Call.apk old.apk && mkdir o && mv older/Suno-Call.apk o/old.apk && ls -l *.apk && echo "RESULT size $(stat -c %s naam.apk)"
       - uses: actions/upload-artifact@v4
         with: {name: naam, path: naam.apk, retention-days: 2, compression-level: 0}
       - uses: actions/upload-artifact@v4
         with: {name: old, path: old.apk, retention-days: 1, compression-level: 0}
+      - uses: actions/upload-artifact@v4
+        with: {name: older, path: o/old.apk, retention-days: 1, compression-level: 0}
   test:
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    strategy: {fail-fast: false, matrix: {api: ["35", "36", "37.0", "37.2"]}}
+    strategy: {fail-fast: false, matrix: {api: ["35", "36", "37.0", "37.2"], from: ["old"], include: [{api: "37.2", from: "older"}]}}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: {name: naam}
       - uses: actions/download-artifact@v4
-        with: {name: old}
+        with: {name: "${{ matrix.from }}"}
       - run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
