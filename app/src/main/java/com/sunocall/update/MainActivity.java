@@ -1,4 +1,4 @@
-package com.quranapp.rename;
+package com.sunocall.update;
 
 import android.app.*;
 import android.content.*;
@@ -17,11 +17,11 @@ import java.security.MessageDigest;
 import java.util.*;
 
 /**
- * Gives the installed Quran app its new name. The new app file is put together on the phone from the installed
+ * Brings the installed Suno Call to the new version. The new app file is put together on the phone from the installed
  * one and the few new pieces in this app, checked against the released file, and handed to Android to install over it.
  */
 public class MainActivity extends Activity {
-    static final String APP = "com.quranapp.tilawat", TAG = "SunoNaam";
+    static final String APP = "com.sunocall.app", TAG = "SunoUpdate";
     private static MainActivity self;
     private TextView say;
     private Button go;
@@ -45,16 +45,18 @@ public class MainActivity extends Activity {
 
     private void tell(String s) { Log.i(TAG, s); say.setText(s); }
     private void button(String s, Runnable r) { go.setText(s); go.setEnabled(true); go.setVisibility(View.VISIBLE); go.setOnClickListener(v -> r.run()); }
+    /** The version that the plan makes. */
+    private long version() { try (DataInputStream d = new DataInputStream(getAssets().open("plan.bin"))) { return d.readInt(); } catch (IOException e) { return Long.MAX_VALUE; } }
     private PackageInfo app() { try { return getPackageManager().getPackageInfo(APP, 0); } catch (PackageManager.NameNotFoundException e) { return null; } }
 
     private void look() {
         PackageInfo p = app();
-        if (p == null) { go.setVisibility(View.GONE); tell("Is phone mein Quran app nahi mili."); return; }
-        if ("Suno Quran".contentEquals(getPackageManager().getApplicationLabel(p.applicationInfo))) { done(); return; }
-        tell("Quran app ka naam badal kar Suno Quran ho jayega. Internet ki zaroorat nahi."); button("Naam badlein", () -> start(false));
+        if (p == null) { go.setVisibility(View.GONE); tell("Is phone mein Suno Call nahi mili."); return; }
+        if (p.getLongVersionCode() >= version()) { done(); return; }
+        tell("Suno Call mein nayi awaaz aur side button aa jayega. Internet ki zaroorat nahi."); button("Update karein", () -> start(false));
     }
     private void done() {
-        tell("Ho gaya. App ka naam ab Suno Quran hai. Yeh chhoti app ab delete kar dein.");
+        tell("Ho gaya. Suno Call nayi ho gayi. Pehle Suno Call kholein, phir yeh chhoti app delete kar dein.");
         button("Yeh chhoti app delete karein", () -> startActivity(new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + getPackageName()))));
     }
     /** back: returned from the permission screen. Newer Android may leave it at "Ask every time"; its installer then asks by itself. */
@@ -69,7 +71,7 @@ public class MainActivity extends Activity {
         new Thread(() -> {
             String why = null;
             try { make(p.applicationInfo.sourceDir); }
-            catch (Missing e) { Log.e(TAG, "missing", e); why = "Is phone mein Quran app ki file mukhtalif hai. Naam is tareeqe se nahi badal sakta."; }
+            catch (Missing e) { Log.e(TAG, "missing", e); why = "Is phone mein Suno Call ka version mukhtalif hai. Update is tareeqe se nahi lag sakti."; }
             catch (Exception e) { Log.e(TAG, "make", e); why = getFilesDir().getUsableSpace() < 900_000_000L ? "Phone mein jagah kam hai. Kareeb aik GB khali karein, phir dobara dabayein." : "Masla hua. Dobara dabayein."; }
             String w = why; if (w != null) runOnUiThread(() -> { busy = false; tell(w); button("Dobara koshish karein", () -> start(false)); });
         }).start();
@@ -97,7 +99,7 @@ public class MainActivity extends Activity {
         PackageInstaller.SessionParams how = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
         how.setAppPackageName(APP);
         try (RandomAccessFile f = new RandomAccessFile(old, "r"); DataInputStream plan = new DataInputStream(new BufferedInputStream(getAssets().open("plan.bin"))); InputStream news = new BufferedInputStream(getAssets().open("new.bin"))) {
-            long size = plan.readLong(), sent = 0; byte[] want = new byte[32]; plan.readFully(want); int n = plan.readInt();
+            plan.readInt(); long size = plan.readLong(), sent = 0; byte[] want = new byte[32]; plan.readFully(want); int n = plan.readInt();
             Map<String, long[]> has = entries(f);
             how.setSize(size); int id = in.createSession(how);
             try (PackageInstaller.Session s = in.openSession(id)) {
@@ -130,7 +132,7 @@ public class MainActivity extends Activity {
         if (s == PackageInstaller.STATUS_PENDING_USER_ACTION) { tell("Ab Update dabayein."); startActivity(i.getParcelableExtra(Intent.EXTRA_INTENT)); return; }
         busy = false;
         if (s == PackageInstaller.STATUS_SUCCESS) { done(); return; }
-        tell(s == PackageInstaller.STATUS_FAILURE_ABORTED ? "Update nahi dabaya gaya. Naam badalne ke liye dobara dabayein." : s == PackageInstaller.STATUS_FAILURE_STORAGE ? "Phone mein jagah kam hai. Kareeb aik GB khali karein, phir dobara dabayein." : "Phone ne update nahi lagayi. Dobara dabayein.");
+        tell(s == PackageInstaller.STATUS_FAILURE_ABORTED ? "Update nahi dabaya gaya. Dobara dabayein." : s == PackageInstaller.STATUS_FAILURE_STORAGE ? "Phone mein jagah kam hai. Kareeb aik GB khali karein, phir dobara dabayein." : "Phone ne update nahi lagayi. Dobara dabayein.");
         button("Dobara koshish karein", () -> start(false));
     }
 }

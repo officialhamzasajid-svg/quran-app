@@ -1,0 +1,59 @@
+name: Suno Call update
+on: {push: {branches: [claude/call-update]}}
+permissions: {contents: write, actions: read}
+concurrency: {group: call-update, cancel-in-progress: true}
+env: {NEW_RUN: "53301262051", OLD_RUN: "53177848684", VER: "9"}
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs: {want: "${{ steps.plan.outputs.want }}"}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: "17"}
+      - uses: gradle/actions/setup-gradle@v4
+        with: {gradle-version: "8.11.1"}
+      - uses: actions/download-artifact@v4
+        with: {name: apks, run-id: "${{ env.NEW_RUN }}", github-token: "${{ github.token }}", path: new}
+      - uses: actions/download-artifact@v4
+        with: {name: apks, run-id: "${{ env.OLD_RUN }}", github-token: "${{ github.token }}", path: old}
+      - id: plan
+        run: |
+          echo "93ed06e15affcfa5d51572a01e9e6a32af5af715a14911ca36483180976395c5  old/Suno-Call.apk" | sha256sum -c
+          curl -fsSL --retry 5 -o released.apk https://github.com/officialhamzasajid-svg/quran-app/releases/download/call/Suno-Call.apk && cmp released.apk new/Suno-Call.apk && echo "RESULT the plan makes the released file"
+          mkdir -p app/src/main/assets; python3 plan.py $VER new/Suno-Call.apk old/Suno-Call.apk app/src/main/assets
+          echo "want=$(sha256sum new/Suno-Call.apk | cut -c1-64)" >> $GITHUB_OUTPUT
+      - env: {BUILD: "${{ github.run_number }}"}
+        run: gradle --console=plain -q assembleRelease && cp app/build/outputs/apk/release/app-release.apk naam.apk && mv old/Suno-Call.apk old.apk && ls -l *.apk && echo "RESULT size $(stat -c %s naam.apk)"
+      - uses: actions/upload-artifact@v4
+        with: {name: naam, path: naam.apk, retention-days: 2, compression-level: 0}
+      - uses: actions/upload-artifact@v4
+        with: {name: old, path: old.apk, retention-days: 1, compression-level: 0}
+  test:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy: {fail-fast: false, matrix: {api: ["35", "36", "37.0", "37.2"]}}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: naam}
+      - uses: actions/download-artifact@v4
+        with: {name: old}
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        env: {WANT: "${{ needs.build.outputs.want }}"}
+        with: {api-level: "${{ matrix.api }}", target: google_apis, arch: x86_64, profile: pixel_7, disk-size: 8G, ram-size: 4096M, cores: 4, script: node test.mjs}
+      - if: always()
+        run: which convert >/dev/null || sudo apt-get install -yqq imagemagick >/dev/null; for f in first allow extra update done apps; do [ -f $f.png ] && convert $f.png -resize 360x -quality 60 $f.jpg && echo "IMG $f $(base64 -w0 $f.jpg)"; done || true
+  publish:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {name: naam}
+      - env: {GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}"}
+        run: mv naam.apk Suno-Call-Update.apk && gh release upload call Suno-Call-Update.apk --clobber && echo "RESULT published $(sha256sum Suno-Call-Update.apk)"
