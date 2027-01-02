@@ -38,8 +38,8 @@ jobs:
   test:
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 25
-    strategy: {fail-fast: false, matrix: {api: ["35", "36", "37.0", "37.2"]}}
+    timeout-minutes: 15
+    strategy: {fail-fast: false, matrix: {api: ["35", "36", "37.0", "37.2"], leave: ["no"], include: [{api: "37.2", leave: "yes"}, {api: "37.0", leave: "yes"}]}}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -50,10 +50,10 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
       - uses: reactivecircus/android-emulator-runner@v2
-        env: {WANT: "${{ needs.build.outputs.want }}"}
+        env: {WANT: "${{ needs.build.outputs.want }}", LEAVE: "${{ matrix.leave }}"}
         with: {api-level: "${{ matrix.api }}", target: google_apis, arch: x86_64, profile: pixel_7, disk-size: 8G, ram-size: 4096M, cores: 4, script: node test.mjs}
       - if: always()
-        run: which convert >/dev/null || sudo apt-get install -yqq imagemagick >/dev/null; for f in first allow update done apps; do [ -f $f.png ] && convert $f.png -resize 360x -quality 60 $f.jpg && echo "IMG $f $(base64 -w0 $f.jpg)"; done || true
+        run: which convert >/dev/null || sudo apt-get install -yqq imagemagick >/dev/null; for f in first allow extra update done apps; do [ -f $f.png ] && convert $f.png -resize 360x -quality 60 $f.jpg && echo "IMG $f $(base64 -w0 $f.jpg)"; done || true
   publish:
     needs: test
     runs-on: ubuntu-latest

@@ -41,7 +41,7 @@ public class MainActivity extends Activity {
         look();
     }
     @Override protected void onDestroy() { if (self == this) self = null; super.onDestroy(); }
-    @Override protected void onResume() { super.onResume(); if (asked && !busy) { asked = false; if (getPackageManager().canRequestPackageInstalls()) start(); else tell("Ijazat nahi mili. Button dobara dabayein aur Allow from this source on karein."); } }
+    @Override protected void onResume() { super.onResume(); if (asked && !busy) { asked = false; start(true); } }
 
     private void tell(String s) { Log.i(TAG, s); say.setText(s); }
     private void button(String s, Runnable r) { go.setText(s); go.setEnabled(true); go.setVisibility(View.VISIBLE); go.setOnClickListener(v -> r.run()); }
@@ -51,16 +51,17 @@ public class MainActivity extends Activity {
         PackageInfo p = app();
         if (p == null) { go.setVisibility(View.GONE); tell("Is phone mein Quran app nahi mili."); return; }
         if ("Suno Quran".contentEquals(getPackageManager().getApplicationLabel(p.applicationInfo))) { done(); return; }
-        tell("Quran app ka naam badal kar Suno Quran ho jayega. Internet ki zaroorat nahi."); button("Naam badlein", this::start);
+        tell("Quran app ka naam badal kar Suno Quran ho jayega. Internet ki zaroorat nahi."); button("Naam badlein", () -> start(false));
     }
     private void done() {
         tell("Ho gaya. App ka naam ab Suno Quran hai. Yeh chhoti app ab delete kar dein.");
         button("Yeh chhoti app delete karein", () -> startActivity(new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + getPackageName()))));
     }
-    private void start() {
+    /** back: returned from the permission screen. Newer Android may leave it at "Ask every time"; its installer then asks by itself. */
+    private void start(boolean back) {
         if (busy) return;
-        if (!getPackageManager().canRequestPackageInstalls()) {
-            asked = true; tell("Allow from this source on karein, phir wapas aayein.");
+        if (!back && !getPackageManager().canRequestPackageInstalls()) {
+            asked = true; tell("Always allow, ya Allow from this source dabayein, phir wapas aayein.");
             startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName()))); return;
         }
         PackageInfo p = app(); if (p == null) { look(); return; }
@@ -70,7 +71,7 @@ public class MainActivity extends Activity {
             try { make(p.applicationInfo.sourceDir); }
             catch (Missing e) { Log.e(TAG, "missing", e); why = "Is phone mein Quran app ki file mukhtalif hai. Naam is tareeqe se nahi badal sakta."; }
             catch (Exception e) { Log.e(TAG, "make", e); why = getFilesDir().getUsableSpace() < 900_000_000L ? "Phone mein jagah kam hai. Kareeb aik GB khali karein, phir dobara dabayein." : "Masla hua. Dobara dabayein."; }
-            String w = why; if (w != null) runOnUiThread(() -> { busy = false; tell(w); button("Dobara koshish karein", this::start); });
+            String w = why; if (w != null) runOnUiThread(() -> { busy = false; tell(w); button("Dobara koshish karein", () -> start(false)); });
         }).start();
     }
 
@@ -130,6 +131,6 @@ public class MainActivity extends Activity {
         busy = false;
         if (s == PackageInstaller.STATUS_SUCCESS) { done(); return; }
         tell(s == PackageInstaller.STATUS_FAILURE_ABORTED ? "Update nahi dabaya gaya. Naam badalne ke liye dobara dabayein." : s == PackageInstaller.STATUS_FAILURE_STORAGE ? "Phone mein jagah kam hai. Kareeb aik GB khali karein, phir dobara dabayein." : "Phone ne update nahi lagayi. Dobara dabayein.");
-        button("Dobara koshish karein", this::start);
+        button("Dobara koshish karein", () -> start(false));
     }
 }

@@ -10,8 +10,10 @@ for(const c of ["settings put global hide_error_dialogs 1","svc power stayon tru
 console.log("RESULT old app",sh("install old.apk").trim().slice(-80));sh(`shell pm grant ${Q} android.permission.RECORD_AUDIO`);const was=info();
 console.log("RESULT this app",sh("install naam.apk").trim().slice(-80));sh(`shell am start -W -n ${A}/.MainActivity`);
 ok("says what it will do",!!await see(/Suno Quran ho jayega/));shot("first");await tap(/^Naam badlein$/);
-const src=await tap(/Allow from this source|Allow permission/i,25);ok("asks for the permission",!!src);await z(1200);shot("allow");sh("shell input keyevent 4");
-const t=Date.now();const up=await see(/^Update$/,90);ok("Android offers the update, no internet",!!up,"after s "+(Date.now()-t)/1000);shot("update");if(up)sh(`shell input tap ${up.x} ${up.y}`);
+const leave=process.env.LEAVE==="yes",re=/^Always allow$|Allow from this source|Allow permission/i,src=leave?await see(re,25):await tap(re,25);ok("asks for the permission"+(leave?", left as it is":""),!!src);await z(1200);shot("allow");sh("shell input keyevent 4");
+const t=Date.now();let up=null;
+for(let i=0;i<4&&!up;i++){const n=await see(/^Update$|^Allow$|^Allow once$|^Just once$|^Continue$|^Settings$/,i?15:60);if(!n)break;console.log("RESULT screen:",nodes().map(x=>x.t).join(" | ").slice(0,300));if(n.t==="Update"){up=n;break}shot("extra");sh(`shell input tap ${n.x} ${n.y}`);await z(1500);if(n.t==="Settings"){await tap(re,15);await z(800);sh("shell input keyevent 4");await z(1500)}}
+ok("Android offers the update, no internet",!!up,"after s "+(Date.now()-t)/1000);shot("update");if(!up){console.log("RESULT notes",sh("logcat -d -s SunoNaam:V").slice(-900));process.exit(1)}sh(`shell input tap ${up.x} ${up.y}`);
 ok("says it is done",!!await see(/Ho gaya/,120),"after s "+(Date.now()-t)/1000);shot("done");
 const now=info(),path=sh("shell pm path "+Q).trim().replace("package:",""),sum=sh("shell sha256sum "+path).slice(0,64);
 ok("version and data kept",now[0]==="1.17"&&now[1]===was[1],was+" -> "+now);ok("the very file that was released",sum===process.env.WANT,sum);
