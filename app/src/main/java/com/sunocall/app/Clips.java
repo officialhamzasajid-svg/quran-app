@@ -24,7 +24,7 @@ final class Clips {
     private static short[] pcm(byte[] b) { short[] s = new short[b.length / 2]; ByteBuffer.wrap(b).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(s); return s; }
     /** One of the app's own sentences. */
     static short[] own(Context c, String n) {
-        try (InputStream in = c.getAssets().open("say/" + n + ".pcm")) { return pcm(in.readAllBytes()); } catch (IOException e) { Log.e("SunoCall", "sentence " + n, e); return new short[0]; }
+        try (android.content.res.AssetFileDescriptor f = c.getAssets().openFd("say/" + n + ".pcm"); DataInputStream in = new DataInputStream(f.createInputStream())) { byte[] b = new byte[(int) f.getLength()]; in.readFully(b); return pcm(b); } catch (IOException e) { Log.e("SunoCall", "sentence " + n, e); return new short[0]; }
     }
     /** A contact's name, or null: not made yet, or nothing in it that can be said. */
     static short[] name(Context c, String name) {
