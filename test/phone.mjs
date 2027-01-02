@@ -29,14 +29,14 @@ const q=c=>{try{return sh("shell "+c).trim()}catch(e){return "ERR "+(e.stderr||"
 const rec0=q("settings get secure voice_recognition_service");
 sh(`shell am start -W -n ${APP}/.MainActivity`);ok("first time: the steps come by themselves",!!await see(/Pehla qadam/));shot("setup1");
 await tap(/^Setting kholein$/);await sleep(1500);console.log("RESULT settings page:",all().map(x=>x.t).join(" | ").slice(0,600));shot("settings");
-let way=!!await tap(/^(Default )?digital assistant app$/i,6);console.log("RESULT then:",all().map(x=>x.t).join(" | ").slice(0,600));
-if(await tap(/^Suno Call$/,6)){console.log("RESULT then:",all().map(x=>x.t).join(" | ").slice(0,500));await tap(/^OK$/i,5)}shot("chosen");
+let way=!!await see(/^Suno Call$/,2)||!!await tap(/^Default digital assistant app$/,6);console.log("RESULT then:",all().map(x=>x.t).join(" | ").slice(0,600));
+if(await tap(/^Suno Call$/,6)){console.log("RESULT then:",all().map(x=>x.t).join(" | ").slice(0,500));await tap(/^(OK|Change)$/i,5)}shot("chosen");
 const held=()=>q("cmd role get-role-holders android.app.role.ASSISTANT").includes(APP);ok("chosen as assistant by the steps alone",way&&held(),q("cmd role get-role-holders android.app.role.ASSISTANT"));
 if(!held())q("cmd role add-role-holder android.app.role.ASSISTANT "+APP);
 console.log("RESULT speech service of other apps before/after:",rec0,"/",q("settings get secure voice_recognition_service"));
 for(let i=0;i<5&&!/sunocall/.test(q("dumpsys activity activities | grep topResumedActivity"));i++){sh("shell input keyevent 4");await sleep(1200)}
-ok("second step: hold the side button",!!await see(/Doosra aur aakhri/));shot("setup2");
-await tap(/Side button ki setting/);await sleep(1200);console.log("RESULT power button page:",(log().match(/setup: opened .*/g)||[]).pop(),"|",all().map(x=>x.t).join(" | ").slice(0,600));shot("power");
+ok("back in the app, it knows by itself",!!await see(/Doosra aur aakhri/));ok("second step: hold the side button",!!await see(/Doosra aur aakhri/));shot("setup2");
+await tap(/Side button ki setting/);await sleep(1200);console.log("RESULT power button page:",(log().match(/setup: opened .*/g)||[]).pop(),"|",all().map(x=>x.t).join(" | ").slice(0,600));ok("the right page for the button",/POWER_MENU/.test((log().match(/setup: opened .*/g)||[]).pop()||""));shot("power");
 console.log("RESULT power page names:",q("dumpsys package com.android.settings | grep -iE 'power_menu|PowerMenu|ACTION.*GESTURE' | head -8").replace(/\s+/g," "));
 for(let i=0;i<5&&!/sunocall/.test(q("dumpsys activity activities | grep topResumedActivity"));i++){sh("shell input keyevent 4");await sleep(1200)}
 q("settings put global power_button_long_press 5");q("settings put global power_button_long_press_duration_ms 500");

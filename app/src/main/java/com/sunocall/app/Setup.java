@@ -48,11 +48,13 @@ public class Setup extends Activity {
             say("Doosra aur aakhri qadam.\n\nAb side button dabaye rakhein, jab tak app na khule.\n\nAgar band karne ka menu khul jaye, to us menu ko band karein aur neeche wala button dabayein. Wahan Press and hold power button mein Digital assistant chunein.", "step2");
         } else {
             shown = 1; go.setVisibility(View.VISIBLE); power.setVisibility(View.GONE); later.setVisibility(View.VISIBLE);
-            say((tried ? "Suno Call abhi assistant nahi bani. Dobara koshish karein.\n\n" : "Pehla qadam.\n\n") + "1. Neeche Setting kholein dabayein.\n2. Default digital assistant app dabayein.\n3. List mein Suno Call chunein.\n4. OK dabayein.\n5. Back kar ke yahan wapas aayein.", tried ? "notyet" : "step1");
+            say((tried ? "Suno Call abhi assistant nahi bani. Dobara koshish karein.\n\n" : "Pehla qadam.\n\n") + (Build.VERSION.SDK_INT >= 37    // there the list comes at once
+                ? "1. Neeche Setting kholein dabayein.\n2. List mein Suno Call chunein.\n3. Change dabayein.\n4. Back kar ke yahan wapas aayein."
+                : "1. Neeche Setting kholein dabayein.\n2. Default digital assistant app dabayein.\n3. List mein Suno Call chunein.\n4. OK dabayein.\n5. Back kar ke yahan wapas aayein."), tried ? "notyet" : "step1");
             go.setText("Setting kholein"); go.setOnClickListener(v -> { tried = true; open(Settings.ACTION_VOICE_INPUT_SETTINGS, Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS, Settings.ACTION_SETTINGS); });
         }
     }
-    private void power() { open("android.settings.POWER_MENU_SETTINGS", "com.android.settings.POWER_MENU_SETTINGS", "android.settings.GESTURE_SETTINGS", Settings.ACTION_SETTINGS); }
+    private void power() { open("android.settings.ACTION_POWER_MENU_SETTINGS", "android.settings.GESTURE_SETTINGS", Settings.ACTION_SETTINGS); }
     private void open(String... actions) {
         for (String a : actions) try { startActivity(new Intent(a)); Log.i("SunoCall", "setup: opened " + a); return; } catch (ActivityNotFoundException | SecurityException e) { /* this phone calls it something else */ }
     }
