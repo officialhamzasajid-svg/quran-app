@@ -17,7 +17,7 @@ const now=info(),path=sh("shell pm path "+Q).trim().replace("package:",""),sum=s
 ok("version and data kept",now[0]==="1.17"&&now[1]===was[1],was+" -> "+now);ok("the very file that was released",sum===process.env.WANT,sum);
 ok("microphone permission kept",/RECORD_AUDIO: granted=true/.test(sh("shell dumpsys package "+Q)));
 sh(`shell am start -W -n ${Q}/.MainActivity`);ok("the app opens",!!await see(/^Play$|Pause/,40));
-sh("shell input keyevent 3");await z(1000);sh("shell input swipe 540 1900 540 500 300");await z(2500);let n=await see(/^Suno Quran$/,8);ok("new name among the apps",!!n,nodes().map(x=>x.t).filter(x=>/quran/i.test(x)).join(" | "));shot("apps");
+sh("shell input keyevent 3");await z(1000);let n=null;for(const c of ["keyevent 284","swipe 540 1300 540 200 150","swipe 540 1500 540 300 400"]){sh("shell input "+c);await z(2500);n=await see(/^Suno Quran$/,4);if(n)break}ok("new name among the apps",!!n,nodes().map(x=>x.t).filter(x=>/quran/i.test(x)).join(" | "));shot("apps");
 sh(`shell am start -n ${A}/.MainActivity`);await tap(/delete karein$/);ok("offers to remove itself",!!await see(/uninstall/i,15));await tap(/^OK$|^Uninstall$/,10);await z(3000);ok("removed itself",!sh("shell pm list packages "+A).includes(A));
 console.log("RESULT notes",sh("logcat -d -s SunoNaam:V AndroidRuntime:E").split("\n").slice(-14).map(x=>x.slice(31,190)).join(" ; "));
 console.log("RESULT failures",bad);process.exit(bad?1:0);
