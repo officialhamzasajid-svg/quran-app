@@ -75,8 +75,7 @@ noor,nur नूर نور
 laiba लाइबा لائبہ
 areeba,ariba अरीबा اریبہ
 aliza,alizay अलीज़ा علیزہ
-anam अनम انعم
-anum अनम انعم
+anum अनम
 kiran किरन کرن
 sidra सिदरा سدرہ
 sumaira,sumera,samira सुमैरा سمیرا
@@ -90,7 +89,6 @@ hoorain हूरैन حورین
 zoya ज़ोया زویا
 saba सबा صبا
 farah फ़राह فرح
-fariha फ़रीहा فریحہ
 zara ज़ारा زارا
 zahra ज़हरा زہرا زہرہ
 batool बतूल بتول
@@ -109,7 +107,7 @@ adnan अदनान عدنان
 faisal,faysal फ़ैसल فیصل
 kamran कामरान کامران
 farhan फ़रहान فرحان
-farooq,faruq,farooque फ़ारूक़ فاروق
+farooque फ़ारूक़
 arslan अरसलान ارسلان
 zeeshan,zishan ज़ीशान ذیشان
 asad असद اسد
@@ -152,10 +150,9 @@ ghani,gani ग़नी غنی
 ghazanfar ग़ज़नफ़र غضنفر
 gul गुल گل
 habib,habeeb हबीब حبیب
-hafeez,hafiz हाफ़िज़ حافظ
+hafiz हाफ़िज़ حافظ
 haider,hyder,haidar,hayder हैदर حیدر
 hanif,haneef हनीफ़ حنیف
-haris,harris हारिस حارث
 haroon,harun हारून ہارون
 hashim हाशिम ہاشم
 haseeb,hasib हसीब حسیب
@@ -191,7 +188,6 @@ mansoor,mansur मंसूर منصور
 maqsood मक़सूद مقصود
 masood,masud मसऊद مسعود
 mazhar मज़हर مظہر
-mian,miyan मियाँ میاں
 mirza मिर्ज़ा مرزا
 moazzam,muazzam मुअज़्ज़म معظم
 moeen,moin,mueen मोईन معین
@@ -201,7 +197,6 @@ mudassar,mudassir मुदस्सिर مدثر
 mujahid मुजाहिद مجاہد
 mukhtar मुख़्तार مختار
 munir,muneer मुनीर منیر
-murtaza मुर्तज़ा مرتضیٰ
 musa,moosa मूसा موسیٰ
 mustafa मुस्तफ़ा مصطفیٰ مصطفی
 muzammil मुज़म्मिल مزمل
@@ -253,7 +248,7 @@ shakeel,shakil शकील شکیل
 shams शम्स شمس
 sharif,shareef शरीफ़ شریف
 shaukat,shoukat शौकत شوکت
-shehryar,shahryar,sheharyar शहरयार شہریار
+shahryar,sheharyar शहरयार
 sheikh,shaikh,shaykh शेख़ شیخ
 sher शेर شیر
 shoaib,shuaib,shoib शोएब شعیب
@@ -267,7 +262,7 @@ talha तलहा طلحہ
 tanveer,tanvir तनवीर تنویر
 tariq,tarique तारिक़ طارق
 tauseef,touseef,tausif तौसीफ़ توصیف
-tayyab,taib,tayab तय्यब طیب
+taib,tayab तय्यब
 usama,osama उसामा اسامہ
 wajid वाजिद واجد
 waleed,walid वलीद ولید
@@ -337,10 +332,9 @@ ammi अम्मी امی
 ammi_jan अम्मी_जान
 ami अम्मी امی
 abbu,abu_ji अब्बू ابو
-abba अब्बा ابا
 amma अम्मा اماں
 maa माँ ماں
-mama,mamma मामा ماما
+mamma मामा
 mamu,mamoon,mamun मामू ماموں
 papa पापा پاپا
 dada दादा دادا
@@ -355,7 +349,7 @@ aapa,apa आपा آپا
 behan,behn बहन بہن
 beta बेटा بیٹا
 beti बेटी بیٹی
-chacha,chachu चाचा چاچا چچا
+chacha चाचा چاچا چچا
 chachi चाची چاچی
 khala ख़ाला خالہ
 khalu ख़ालू خالو
@@ -365,9 +359,9 @@ taya ताया تایا
 tayi,tai ताई تائی
 jan,jaan जान جان
 ji,jee जी جی
-sahab,sahib,saab,sb साहब صاحب
+saab,sb साहब
 janab जनाब جناب
-ustad,ustaad उस्ताद استاد
+ustad,ustaad उस्ताद
 maulana,molana मौलाना مولانا
 molvi,maulvi मौलवी مولوی
 qari क़ारी قاری
@@ -377,8 +371,6 @@ pir,peer पीर پیر
 ghar घर گھر
 dukan दुकान دکان
 doodh दूध دودھ
-wala वाला والا
-wali वाली والی
 waley,wale वाले والے
 naya नया نیا
 purana पुराना پرانا
@@ -404,10 +396,7 @@ tailor टेलर ٹیلر
 doctor,dr डॉक्टर ڈاکٹر
 clinic क्लिनिक کلینک
 hospital हॉस्पिटल ہسپتال
-medical मेडिकल میڈیکل
-store स्टोर اسٹور سٹور
 shop शॉप شاپ
-office ऑफ़िस آفس
 home होम ہوم
 school स्कूल اسکول سکول
 college कॉलेज کالج
@@ -426,7 +415,6 @@ friend फ़्रेंड فرینڈ
 boss बॉस باس
 manager मैनेजर مینیجر
 bank बैंक بینک
-customer कस्टमर کسٹمر
 care केयर کیئر
 help हेल्प ہیلپ
 helpline हेल्पलाइन ہیلپ_لائن
@@ -435,7 +423,6 @@ service सर्विस سروس
 center,centre सेंटर سینٹر
 mobile मोबाइल موبائل
 phone फ़ोन فون
-number नंबर نمبر
 new न्यू نیو
 old ओल्ड اولڈ
 personal पर्सनल پرسنل
@@ -450,7 +437,7 @@ easypaisa ईज़ीपैसा ایزی_پیسہ
 jazzcash जैज़कैश جاز_کیش
 car कार کار
 taxi टैक्सी ٹیکسی
-rickshaw रिक्शा رکشہ
+rickshaw रिक्शा
 delivery डिलीवरी ڈیلیوری
 pizza पिज़्ज़ा پیزا
 hotel होटल ہوٹل
@@ -467,7 +454,7 @@ emergency इमरजेंसी ایمرجنسی
 lahore लाहौर لاہور
 karachi कराची کراچی
 islamabad इस्लामाबाद اسلام_آباد
-rawalpindi,pindi रावलपिंडी راولپنڈی
+rawalpindi रावलपिंडी راولپنڈی
 multan मुल्तान ملتان
 faisalabad फ़ैसलाबाद فیصل_آباد
 gujranwala गुजरांवाला گوجرانوالہ
@@ -498,7 +485,6 @@ hadi हादी ہادی
 mehdi,mahdi मेहदी مہدی
 sohaib,suhaib सुहैब صہیب
 saim साइम صائم
-rayyan,rayan रय्यान ریان
 ayan आयान آیان
 affan अफ़्फ़ान عفان
 ibtisam इब्तिसाम ابتسام
@@ -508,7 +494,6 @@ moiz,muiz मोइज़ معیز
 mateen मतीन متین
 mubeen मुबीन مبین
 ameen,amin अमीन امین
-yameen यमीन یمین
 nauman नोमान نعمان
 nauma नोमा
 shabbir,shabir शब्बीर شبیر
@@ -558,7 +543,6 @@ shagufta शगुफ़्ता شگفتہ
 mehran मेहरान مہران
 tabish ताबिश تابش
 electric,electrical इलेक्ट्रिक الیکٹرک
-electronics इलेक्ट्रॉनिक्स الیکٹرانکس
 general जनरल جنرل
 traders ट्रेडर्स ٹریڈرز
 autos ऑटोज़ آٹوز
@@ -607,3 +591,251 @@ hooria,huriya हूरिया حوریہ
 momina मोमिना مومنہ
 romaisa रुमैसा رومیصہ
 nimra निमरा نمرہ
+abid,aabid आबिद عابد
+rehan,rayhan,raihan रेहान ریحان
+rayan,ryan,rayyan रय्यान ریان
+baba बाबा بابا
+abba अब्बा ابا
+chachu चाचू چاچو
+jani जानी جانی
+asim आसिम عاصم
+ashiq आशिक़ عاشق
+aqib आक़िब عاقب
+adil,aadil आदिल عادل
+nadir नादिर نادر
+shakir शाकिर شاکر
+shakib शकीब شکیب
+samia सामिया سامیہ
+khadim ख़ादिम خادم
+hafeez हफ़ीज़ حفیظ
+arshad अरशद ارشد
+amjad अमजद امجد
+amnan अमनान
+ansar अंसार انصار
+anees,anis अनीस انیس
+aniza,aneeza अनीज़ा انیزہ
+anabiya,anabya,anabia अनाबिया انابیہ
+fayyaz,fayaz फ़य्याज़ فیاض
+anti,antie आंटी
+us,ust उस्ताद استاد
+sarmad सरमद سرمد
+hanzala,hanzla हंज़ला حنظلہ
+hareem,harim हरीम حریم
+haris,harris हारिस حارث
+mir,meer मीर میر
+qatar क़तर قطر
+dera डेरा ڈیرہ
+bala बाला بالا
+punjab पंजाब پنجاب
+chiniot चिनियोट چنیوٹ
+chinioti चिनियोटी چنیوٹی
+nowshera,naushera नौशेरा نوشہرہ
+bahawalpur बहावलपुर بہاولپور
+shikarpur शिकारपुर شکارپور
+pindi पिंडी پنڈی
+bhattian भट्टियाँ بھٹیاں
+fsd फ़ैसलाबाद
+lahori लाहौरी لاہوری
+saudia सऊदिया سعودیہ
+wapda वापडा واپڈا
+udan उड़ान اڑان
+edhi ईधी ایدھی
+padosi,parosi पड़ोसी پڑوسی
+darzan दर्ज़न درزن
+gadi,gari गाड़ी گاڑی
+bike बाइक بائیک
+parts पार्ट्स پارٹس
+trading ट्रेडिंग
+trader ट्रेडर
+muazzin मुअज़्ज़िन مؤذن مٶذن
+benyamin,binyamin बिनयामीन بنیامین
+yamin,yameen यामीन یامین
+brother ब्रदर برادر
+buta बूटा بوٹا
+call कॉल کال
+card कार्ड کارڈ
+load लोड لوڈ
+balance,bal बैलेंस بیلنس
+check चेक چیک
+eng,english इंग्लिश
+urdu उर्दू اردو
+chat चैट چیٹ
+cheese चीज़
+crunch क्रंच
+mandir मंदिर مندر
+road रोड روڈ
+chicken चिकन چکن
+hut हट ہٹ
+child चाइल्ड
+protection प्रोटेक्शन
+cutlery कटलरी
+coaster कोस्टर کوسٹر
+chwinda,chawinda चविंडा چونڈہ
+committee,commette कमेटी کمیٹی
+valley,wali वाली والی
+walla,wala वाला والا
+rai राय رائے
+data डेटा ڈیٹا
+boy बॉय
+security सिक्योरिटी سیکیورٹی
+guard गार्ड گارڈ
+dilawar दिलावर دلاور
+for फ़ॉर
+cat कैट
+from फ़्रॉम
+everything एवरीथिंग
+in इन
+law लॉ
+father फ़ादर
+mother मदर
+sister सिस्टर
+fire फ़ायर فائر
+brigade ब्रिगेड بریگیڈ
+flavour,flavor फ़्लेवर
+nation नेशन
+flight फ़्लाइट
+inquiry,enquiry इंक्वायरी انکوائری
+fries फ़्राइज़
+frozen फ़्रोज़न
+feast फ़ीस्ट
+farm फ़ार्म فارم
+house हाउस ہاؤس
+fast फ़ास्ट
+geo जियो جیو
+repairing,reparing रिपेयरिंग
+greetings ग्रीटिंग्स
+gup गप گپ
+shup शप شپ
+corner कॉर्नर کارنر
+battery बैटरी بیٹری
+ac ए_सी
+sons संस
+gym जिम
+vakil,wakeel वकील وکیل
+burger बर्गर برگر
+point पॉइंट پوائنٹ
+mob,mbl मोबाइल
+select सेलेक्ट
+my माय
+group ग्रुप گروپ
+member मेंबर ممبر
+foods फ़ूड्स
+food फ़ूड فوڈ
+alexa एलेक्सा
+smart स्मार्ट
+gadgets गैजेट्स
+stitching स्टिचिंग
+iphone आई_फ़ोन
+mahal महल محل
+ditta दित्ता دتہ
+butcher बुचर
+butchered बुचर्ड
+hammered हैमर्ड
+riksha रिक्शा رکشہ
+master मास्टर ماسٹر
+hello हेलो ہیلو
+low लो
+complaint कंप्लेंट
+italian इटालियन
+whats वॉट्स
+app ऐप
+apple एप्पल
+kabariya,kabaria कबाड़िया کباڑیہ
+madina मदीना مدینہ
+electronic इलेक्ट्रॉनिक
+electronics इलेक्ट्रॉनिक्स
+mama मामा ماما
+mami मामी مامی
+naz नाज़ ناز
+miya,mian,miyan मियाँ میاں
+sound साउंड ساؤنڈ
+deer दीर دیر
+kashi काशी کاشی
+accessory एक्सेसरी
+accessories एक्सेसरीज़
+motorway मोटरवे
+motor मोटर موٹر
+motors मोटर्स موٹرز
+shawarma शवर्मा شوارما
+sandhu संधू سندھو
+number नंबर نمبر
+national नेशनल نیشنل
+operation ऑपरेशन آپریشن
+clicks क्लिक्स
+videographer वीडियोग्राफ़र
+networking नेटवर्किंग
+translator ट्रांसलेटर
+oven ओवन
+days,daze डेज़
+panda पांडा
+qadri क़ादरी قادری
+kaka काका کاکا
+quiz क्विज़
+competition कॉम्पिटिशन
+rail रेल ریل
+railway रेलवे ریلوے
+railways रेलवेज़
+parlour,parlor पार्लर پارلر
+nai नाई نائی
+tuition ट्यूशन ٹیوشن
+yar यार یار
+munshi मुंशी منشی
+samsung सैमसंग
+watch वॉच
+straps स्ट्रैप्स
+shahadat शहादत شہادت
+sindhi सिंधी سندھی
+cell सेल سیل
+zone ज़ोन زون
+wood वुड
+furniture फ़र्नीचर فرنیچر
+song सॉन्ग
+dedication डेडिकेशन
+soulmate सोलमेट
+standard स्टैंडर्ड
+brands ब्रांड्स
+brand ब्रांड
+student स्टूडेंट
+suthra सुथरा ستھرا
+tasty टेस्टी
+true ट्रू
+blue ब्लू
+unique यूनीक
+taj ताज تاج
+telecom टेलीकॉम ٹیلی_کام
+voice वॉइस
+mail मेल
+portal पोर्टल
+khayali ख़याली خیالی
+yaman यमन یمن
+secretary सेक्रेटरी سیکرٹری سیکریٹری
+office ऑफ़िस آفس
+ajnabi अजनबी اجنبی
+azeem,azim अज़ीम عظیم
+china चाइना چائنہ
+store स्टोर اسٹور
+bakhtawar बख़्तावर بختاور
+sahab,sahib साहब صاحب
+mithai,mithaai मिठाई مٹھائی
+medical मेडिकल میڈیکل
+fareeha,fariha फ़रीहा فریحہ
+fariya,faria फ़ारिया فاریہ
+wajiha,wajeeha वजीहा وجیہہ
+suraiya,suriya सुरैया ثریا
+saniya,sania सानिया ثانیہ
+sheheryar,sheryar,shehryar शहरयार شہریار
+shahroz,shehroz शहरोज़ شہروز
+abdulraheem अब्दुल_रहीम عبدالرحیم
+murtaza मुर्तज़ा مرتضی مرتضٰی
+muhammadali मोहम्मद_अली محمدعلی
+sanaullah सना_उल्लाह ثناءاللہ
+faizullah फ़ैज़_उल्लाह فیض_اللہ
+mpa एम_पी_ए
+farooq,faruq फ़ारूक़ فاروق
+anam अनम انعم
+harmain,harameen हरमैन حرمین
+attack अटैक
+atak,attock अटक اٹک
+tayyab,tayyib तय्यब طیب
+customer कस्टमर
+aaraiz,araiz आरिज़ عارض

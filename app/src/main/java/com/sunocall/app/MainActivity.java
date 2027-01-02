@@ -102,12 +102,16 @@ public class MainActivity extends Activity {
         File from = few != null ? reply : test; if (few != null) reply = null; else test = null;
         work.execute(() -> {
             try {
-                List<People.One> who = few != null ? few : People.read(this);
+                long t0 = SystemClock.elapsedRealtime(); List<People.One> who = few != null ? few : People.read(this);
+                File crowd = new File(getFilesDir(), "crowd.txt");   // the phone test's made-up names, debug build only
+                if (few == null && (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0 && crowd.exists()) for (String n : java.nio.file.Files.readAllLines(crowd.toPath())) { People.One o = new People.One(); o.name = n; o.number = "03110000000"; who.add(o); }
+                Log.i(TAG, who.size() + " names read in " + (SystemClock.elapsedRealtime() - t0) + " ms");
                 List<String> names = new ArrayList<>(); for (People.One o : who) names.add(o.name);
+                Future<Matcher.Names> tree = ready(names, few != null);
                 Matcher.Result r = mine.listen(from, () -> ui.post(() -> { if (me == turn) buzz(40); }), brain, x -> {
                     try {
                         Model m = Model.get(this); long t1 = SystemClock.elapsedRealtime(); float[][] l = m.run(x); long t2 = SystemClock.elapsedRealtime();
-                        Matcher.Result f = m.matcher.find(l, names, few != null);
+                        Matcher.Result f = m.matcher.find(l, tree.get(), few != null);
                         Log.i(TAG, "sound " + x.length / 16 + " ms, model " + (t2 - t1) + ", names " + names.size() + " in " + (SystemClock.elapsedRealtime() - t2) + " ms");
                         return f;
                     } catch (Exception e) { throw new RuntimeException(e); }
@@ -120,6 +124,19 @@ public class MainActivity extends Activity {
                 ui.post(() -> { if (me == turn) { ear = null; show("mic".equals(e.getMessage()) ? "Mic nahi khul saka. Shayad koi aur app istemal kar rahi hai" : "Kuch ghalat ho gaya. Dobara bolein"); own("mic".equals(e.getMessage()) ? "mic" : "wrong", null); } });
             }
         });
+    }
+    private static final ExecutorService aside = Executors.newSingleThreadExecutor();
+    private static List<String> known; private static Future<Matcher.Names> knownTree;
+    /** Hundreds of names take a moment to prepare: done while the speaker is talking, and kept while the app lives. */
+    private Future<Matcher.Names> ready(List<String> names, boolean few) {
+        Context c = getApplicationContext();
+        Callable<Matcher.Names> make = () -> {
+            long t = SystemClock.elapsedRealtime(); Spell s = Clips.spell(c); List<String> said = new ArrayList<>(); for (String n : names) said.add(s.of(n));
+            Matcher.Names tree = new Matcher.Names(names, said); long t1 = SystemClock.elapsedRealtime(); tree.warm();
+            Log.i(TAG, names.size() + " names prepared in " + (t1 - t) + " ms, warm in " + (SystemClock.elapsedRealtime() - t1)); return tree;
+        };
+        if (few) return aside.submit(make);
+        synchronized (MainActivity.class) { if (!names.equals(known)) { known = new ArrayList<>(names); knownTree = aside.submit(make); } return knownTree; }
     }
     private volatile long spokenAt;
     private static boolean clear(Matcher.Result r, boolean few) { return !r.best.isEmpty() && (few ? r.cost <= 1.1 && r.margin > .5 : r.clear()); }

@@ -21,6 +21,9 @@ people.forEach(([n,t],i)=>{
 for(const p of ["RECORD_AUDIO","READ_CONTACTS","CALL_PHONE"])sh(`shell pm grant ${APP} android.permission.${p}`);
 const perms=sh("shell dumpsys package "+APP);ok("no internet permission",!/android\.permission\.(INTERNET|ACCESS_NETWORK)/.test(perms));
 for(const f of ["sure","which","turned","absent","reply","number","slow","part","talk","empty"]){sh(`push test/${f}.pcm /data/local/tmp/${f}.pcm`);sh(`shell "run-as ${APP} mkdir -p files; cat /data/local/tmp/${f}.pcm | run-as ${APP} sh -c 'cat > files/${f}.pcm'"`)}
+// 640 more names, made up, as real phones have: read by the debug build only
+{const A="Abdul Hafiz Malik Sheikh Qari Usman Talha Waqas Junaid Kashif Nadeem Faisal Umair Saad Zahid Imran Kamran Tanveer Shakeel Rana".split(" "),B="Rehman Khan Mobile Zong Jazz Madrasa Electrician Bhai Lahore Battery Akram Haider Iqbal Farooq Medical Motors Naveed Aslam Butcher Office Shop Tahir Waleed Mughal Bhatti Chaudhary Gujjar Qureshi Ansari Plumber Driver Doctor".split(" ");
+(await import("node:fs")).writeFileSync("crowd.txt",B.flatMap(b=>A.map(a=>a+" "+b)).join("\n"));sh("push crowd.txt /data/local/tmp/crowd.txt");sh(`shell "cat /data/local/tmp/crowd.txt | run-as ${APP} sh -c 'cat > files/crowd.txt'"`)}
 const all=()=>{for(let i=0;i<4;i++)try{sh("shell uiautomator dump /sdcard/u.xml");return [...sh("shell cat /sdcard/u.xml").matchAll(/<node [^>]*>/g)].map(m=>{const g=k=>m[0].match(new RegExp(` ${k}="([^"]*)"`))?.[1]||"";const b=(g("bounds").match(/\d+/g)||[0,0,0,0]).map(Number);return {t:(g("text")||g("content-desc")).replace(/&#10;/g," "),x:(b[0]+b[2])>>1,y:(b[1]+b[3])>>1}}).filter(n=>n.t)}catch(e){}return []};
 const see=async(re,s=12)=>{for(let i=0;i<s;i++){const n=all(),w=n.find(x=>x.t==="Wait");if(w){sh(`shell input tap ${w.x} ${w.y}`);continue}const f=n.find(x=>re.test(x.t));if(f)return f;await sleep(700)}console.log("RESULT on screen:",all().map(x=>x.t).join(" | ").slice(0,700));return null};
 const tap=async(re,s)=>{const n=await see(re,s);if(n){sh(`shell input tap ${n.x} ${n.y}`);await sleep(1500)}return n},shot=f=>{try{sh(`exec-out screencap -p > ${f}.png`,{shell:"/bin/bash"})}catch(e){}};
@@ -44,9 +47,9 @@ const hold=async()=>{sh("logcat -c");const a=q("input keyevent --duration 1500 2
 let side=await hold();if(!side){console.log("RESULT holding the button did nothing here, the assist key instead");sh("logcat -c");q("input keyevent 219");await sleep(3000);side=/opened by the side button/.test(log())}
 ok("side button held: app opens",side);
 sh("shell input keyevent HOME");const end=()=>{try{sh("shell input keyevent KEYCODE_ENDCALL")}catch(e){}};
-{let n=0,t=Date.now();const want=people.length;for(let i=0;i<60;i++){n=q(`run-as ${APP} ls files/names`).split("\n").filter(x=>/pcm$/.test(x)).length;if(n>=want)break;await sleep(1500)}
+{let n=0,t=Date.now();const want=people.length;for(let i=0;i<110;i++){n=q(`run-as ${APP} ls files/names`).split("\n").filter(x=>/pcm$/.test(x)).length;if(n>=want)break;await sleep(1500)}
 ok("names made in the app's voice, on the phone",n>=want,n+" of "+want+", "+Math.round((Date.now()-t)/1000)+" s | "+(sh("logcat -d -s SunoCall:V").match(/voice: .*/g)||[]).join(" | "))}
-ok("sure name: calls",await say("sure",/SunoCall: calling|FATAL/)&&!/FATAL/.test(log()),(log().match(/sound .*/)||[""])[0]+" | "+(log().match(/calling, .*/)||[""])[0]+" | "+(log().match(/model loaded.*|opening the model.*/)||[""])[0]);await sleep(2500);
+ok("sure name among 646: calls",await say("sure",/SunoCall: calling|FATAL/)&&!/FATAL/.test(log()),(log().match(/sound .*/)||[""])[0]+" | "+(log().match(/calling, .*/)||[""])[0]+" | "+(log().match(/model loaded.*|opening the model.*/)||[""])[0]+" | "+(log().match(/\d+ names prepared.*|\d+ names read.*/g)||[]).join(" | "));await sleep(2500);
 {const d=sh("shell dumpsys telecom"),j=sh("shell dumpsys activity activities").match(/topResumedActivity.*/)?.[0];ok("the phone's own call screen came",/dialer|telecom|phone/i.test(j||"")||/DIALING|CONNECTING/.test(d),j+" "+call())}
 ok("four seconds at most",(log().match(/listened \d+/g)||[]).every(x=>+x.slice(9)<=4000));sh("exec-out screencap -p > call.png",{shell:"/bin/bash"});end();await sleep(1500);
 ok("other word order: calls",await say("turned",/SunoCall: calling|FATAL/));end();await sleep(1500);
