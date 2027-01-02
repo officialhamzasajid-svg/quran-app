@@ -1,0 +1,9 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'com.quranapp.rename'
+    compileSdk 35
+    defaultConfig { applicationId 'com.quranapp.rename'; minSdk 31; targetSdk 35; versionCode((System.getenv('BUILD') ?: '1') as int); versionName "1.${versionCode}" }
+    signingConfigs { hand { storeFile file('hand.jks'); storePassword 'quranapp'; keyAlias 'quran'; keyPassword 'quranapp' } }
+    buildTypes { release { signingConfig signingConfigs.hand } }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}

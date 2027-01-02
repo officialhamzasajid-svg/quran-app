@@ -1,0 +1,64 @@
+name: Suno Quran name
+on: {push: {branches: [claude/quran-name]}}
+permissions: {contents: write, actions: read}
+concurrency: {group: naam, cancel-in-progress: true}
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs: {want: "${{ steps.plan.outputs.want }}"}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: "17"}
+      - uses: gradle/actions/setup-gradle@v4
+        with: {gradle-version: "8.11.1"}
+      - uses: actions/download-artifact@v4
+        with: {name: apks, run-id: "53129142436", github-token: "${{ github.token }}", path: v15}
+      - uses: actions/download-artifact@v4
+        with: {name: apks, run-id: "53116747574", github-token: "${{ github.token }}", path: v12}
+      - id: plan
+        run: |
+          curl -fsSL --retry 5 -o new.apk https://github.com/officialhamzasajid-svg/quran-app/releases/download/android/Suno-Quran.apk
+          T=$(ls -d $ANDROID_HOME/build-tools/*/ | tail -1); for f in new.apk v15/Quran.apk v12/Quran.apk; do ${T}aapt2 dump badging $f | grep -E "^package|application-label:" | sed "s/^/RESULT $(basename $(dirname $f)) /" | cut -c1-140; done
+          mkdir -p app/src/main/assets; python3 plan.py new.apk v15/Quran.apk v12/Quran.apk app/src/main/assets
+          python3 - <<'P'
+          import zipfile
+          k=lambda i:(i.filename,i.CRC,i.compress_size);n={k(i) for i in zipfile.ZipFile('new.apk').infolist() if i.compress_size>=400}
+          a={k(i) for i in zipfile.ZipFile('v15/Quran.apk').infolist()};b={k(i) for i in zipfile.ZipFile('v12/Quran.apk').infolist()}
+          print('RESULT taken from 1.15 but not in 1.12:',sorted((x[2],x[0]) for x in (n&a)-b)[::-1][:12])
+          P
+          echo "want=$(sha256sum new.apk | cut -c1-64)" >> $GITHUB_OUTPUT
+      - env: {BUILD: "${{ github.run_number }}"}
+        run: gradle --console=plain -q assembleRelease && cp app/build/outputs/apk/release/app-release.apk naam.apk && mv v15/Quran.apk old.apk && ls -l *.apk
+      - uses: actions/upload-artifact@v4
+        with: {name: naam, path: naam.apk, retention-days: 2}
+      - uses: actions/upload-artifact@v4
+        with: {name: old, path: old.apk, retention-days: 2, compression-level: 0}
+  test:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy: {fail-fast: false, matrix: {api: ["35", "36", "37.0", "37.2"]}}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: naam}
+      - uses: actions/download-artifact@v4
+        with: {name: old}
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        env: {WANT: "${{ needs.build.outputs.want }}"}
+        with: {api-level: "${{ matrix.api }}", target: google_apis, arch: x86_64, profile: pixel_7, disk-size: 8G, ram-size: 4096M, cores: 4, script: node test.mjs}
+      - if: always()
+        run: which convert >/dev/null || sudo apt-get install -yqq imagemagick >/dev/null; for f in first allow update done apps; do [ -f $f.png ] && convert $f.png -resize 360x -quality 60 $f.jpg && echo "IMG $f $(base64 -w0 $f.jpg)"; done || true
+  publish:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {name: naam}
+      - env: {GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}"}
+        run: mv naam.apk Suno-Quran-Naam.apk && gh release upload android Suno-Quran-Naam.apk --clobber && echo "RESULT published $(sha256sum Suno-Quran-Naam.apk)"
