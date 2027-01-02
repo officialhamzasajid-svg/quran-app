@@ -29,8 +29,8 @@ public class MainActivity extends Activity {
     private static final String[] NEED = {Manifest.permission.RECORD_AUDIO, Manifest.permission.READ_CONTACTS, Manifest.permission.CALL_PHONE};
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final ExecutorService work = Executors.newSingleThreadExecutor(), brain = Executors.newSingleThreadExecutor();
-    private LinearLayout page, list; private TextView text; private Button again, teller;
-    private TextToSpeech voice; private boolean voiceOk; private Runnable after;
+    private LinearLayout page, list; private TextView text; private Button again, teller, side;
+    private TextToSpeech voice; private boolean voiceOk; private Runnable after; private AudioTrack track;
     private Ear ear; private int turn, misses; private boolean front, asked, placing; private File test, reply;  // sound files in place of the microphone, debug build only
 
     @Override protected void onCreate(Bundle b) {
@@ -44,6 +44,7 @@ public class MainActivity extends Activity {
         list = new LinearLayout(this); list.setOrientation(LinearLayout.VERTICAL);
         in.addView(text); in.addView(list); sc.addView(in);
         page.addView(sc, new LinearLayout.LayoutParams(-1, 0, 1));
+        side = button("Side button se kholna: chalu karein", Color.rgb(255, 214, 0)); side.setTextSize(20); side.setMinHeight(dp(72)); page.addView(side); side.setOnClickListener(v -> startActivity(new Intent(this, Setup.class)));
         teller = button("", Color.LTGRAY); teller.setTextSize(20); teller.setMinHeight(dp(72)); page.addView(teller); teller.setOnClickListener(v -> tell());
         again = button("Dobara bolein", Color.WHITE); again.setMinHeight(dp(110)); page.addView(again);
         setContentView(page);
@@ -62,13 +63,21 @@ public class MainActivity extends Activity {
         super.onResume(); front = true; placing = false; tellerText();
         boolean debug = (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0; String t = debug ? getIntent().getStringExtra("test") : null;
         test = t == null ? null : new File(getFilesDir(), t); t = debug ? getIntent().getStringExtra("reply") : null; reply = t == null ? null : new File(getFilesDir(), t);
-        if (allowed()) listen(null);
+        if (Intent.ACTION_ASSIST.equals(getIntent().getAction())) {
+            Log.i(TAG, "opened by the side button"); Setup.came(this);
+            if (debug && new File(getFilesDir(), "side.pcm").exists()) test = new File(getFilesDir(), "side.pcm");
+        }
+        side.setVisibility(Setup.ready(this) ? View.GONE : View.VISIBLE);
+        begin();
+    }
+    private void begin() {
+        if (allowed()) { VoiceJob.ask(this); if (Setup.first(this)) startActivity(new Intent(this, Setup.class)); else listen(null); }
         else if (!asked) { asked = true; requestPermissions(NEED, 1); }
         else needs();
     }
     @Override protected void onPause() { super.onPause(); front = false; if (!placing) halt(); }   // the name is still being said while the call starts
-    @Override protected void onDestroy() { super.onDestroy(); voice.shutdown(); work.shutdown(); brain.shutdown(); }
-    @Override public void onRequestPermissionsResult(int c, String[] n, int[] g) { if (front && allowed()) listen(null); else if (front) needs(); }
+    @Override protected void onDestroy() { super.onDestroy(); quiet(); voice.shutdown(); work.shutdown(); brain.shutdown(); }
+    @Override public void onRequestPermissionsResult(int c, String[] n, int[] g) { if (front && allowed()) begin(); else if (front) needs(); }
     private boolean allowed() { for (String s : NEED) if (checkSelfPermission(s) != PackageManager.PERMISSION_GRANTED) return false; return true; }
     private void needs() {
         show("App ko microphone, contacts aur phone ki ijazat chahiye");
@@ -79,12 +88,13 @@ public class MainActivity extends Activity {
         });
     }
     /** Stops listening, speaking and any call that is about to start. */
-    private void halt() { turn++; after = null; ui.removeCallbacksAndMessages(null); if (ear != null) ear.stop(); ear = null; if (voiceOk) voice.stop(); }
+    private void halt() { turn++; after = null; ui.removeCallbacksAndMessages(null); if (ear != null) ear.stop(); ear = null; if (voiceOk) voice.stop(); quiet(); }
+    private void quiet() { if (track != null) { track.release(); track = null; } }
 
     /* ---- listening ---- */
     private void listen(List<People.One> few) {
         if (ear != null) ear.stop();
-        int me = ++turn; Ear mine = ear = new Ear();
+        Clips.busy(this); int me = ++turn; Ear mine = ear = new Ear();
         if (few == null) { list.removeAllViews(); long ms = getPreferences(0).getLong("took", 0); show("Naam bolein\n\nCall Hamza" + (ms > 0 ? String.format(Locale.US, "\n\nPichli dafa %.1f second lage", ms / 1000f) : "")); }
         again.setText("Dobara bolein"); again.setOnClickListener(v -> { halt(); misses = 0; listen(null); });
         File from = few != null ? reply : test; if (few != null) reply = null; else test = null;
@@ -105,7 +115,7 @@ public class MainActivity extends Activity {
                 ui.post(() -> { if (me == turn) { ear = null; decide(r, who, few != null); } });
             } catch (Throwable e) {
                 Log.e(TAG, "listen", e);
-                ui.post(() -> { if (me == turn) { ear = null; show("mic".equals(e.getMessage()) ? "Mic nahi khul saka. Shayad koi aur app istemal kar rahi hai" : "Kuch ghalat ho gaya. Dobara bolein"); say(text.getText().toString(), null); } });
+                ui.post(() -> { if (me == turn) { ear = null; show("mic".equals(e.getMessage()) ? "Mic nahi khul saka. Shayad koi aur app istemal kar rahi hai" : "Kuch ghalat ho gaya. Dobara bolein"); own("mic".equals(e.getMessage()) ? "mic" : "wrong", null); } });
             }
         });
     }
@@ -113,13 +123,13 @@ public class MainActivity extends Activity {
     private static boolean clear(Matcher.Result r, boolean few) { return !r.best.isEmpty() && (few ? r.cost <= 1.1 && r.margin > .5 : r.cost < .6 && r.margin > 1.5); }
     /** "Bilal", when there is a "Bilal Ahmed" too: the rest may still be coming. */
     private static boolean goesOn(List<String> names, int i) { String a = names.get(i).trim().toLowerCase(Locale.ROOT) + " "; for (String n : names) if (n.trim().toLowerCase(Locale.ROOT).startsWith(a)) return true; return false; }
-    private void silent() { show("Kuch sunai nahi diya"); say("Kuch sunai nahi diya", null); }
+    private void silent() { show("Kuch sunai nahi diya"); own("silent", null); }
     private void decide(Matcher.Result r, List<People.One> who, boolean few) {
-        if (who.isEmpty()) { show("Contacts mein koi number nahi"); say("Contacts mein koi number nahi", null); return; }
+        if (who.isEmpty()) { show("Contacts mein koi number nahi"); own("nobody", null); return; }
         if (r.best.isEmpty() || r.cost > 1.1) {              // not a name from the contacts, or not speech
             if (few) { listen(who); return; }
-            if (++misses < 2) { show("Samajh nahi aaya. Naam phir se bolein"); say("Naam phir se bolein", () -> listen(null)); }
-            else { misses = 0; show("Yeh naam contacts mein nahi mila"); say("Yeh naam contacts mein nahi mila", null); }
+            if (++misses < 2) { show("Samajh nahi aaya. Naam phir se bolein"); own("again", () -> listen(null)); }
+            else { misses = 0; show("Yeh naam contacts mein nahi mila"); own("absent", null); }
             return;
         }
         misses = 0;
@@ -137,7 +147,9 @@ public class MainActivity extends Activity {
             Button b = button(n, Color.WHITE); b.setOnClickListener(v -> { halt(); spokenAt = SystemClock.elapsedRealtime(); call(o, true); }); list.addView(b);
             s.append(i > 0 ? ", ya " : "").append(n);
         }
-        say(s.toString(), () -> listen(some));
+        List<short[]> l = new ArrayList<>(); l.add(Clips.own(this, "which"));
+        for (int i = 0; i < some.size(); i++) { short[] x = Clips.name(this, some.get(i).name); if (x == null) { l = null; break; } if (i > 0) l.add(Clips.own(this, "or")); l.add(x); }
+        if (l == null) say(s.toString(), () -> listen(some)); else play(Clips.join(l), () -> listen(some));
     }
 
     /* ---- calling ---- */
@@ -145,14 +157,14 @@ public class MainActivity extends Activity {
     private void call(People.One o, boolean now) {
         list.removeAllViews(); show("Calling\n\n" + o.name); buzz(80);
         again.setText("Rokein"); again.setOnClickListener(v -> { halt(); show("Call rok di"); again.setText("Dobara bolein"); again.setOnClickListener(w -> listen(null)); });
-        if (now) { if (place(o)) say(o.name, this::finish); }
-        else say(o.name, () -> { if (front && place(o)) finish(); });   // done: when the call ends, the microphone does not open again
+        if (now) { if (place(o)) name(o.name, this::finish); }
+        else name(o.name, () -> { if (front && place(o)) finish(); });   // done: when the call ends, the microphone does not open again
     }
     private boolean place(People.One o) {
         long ms = SystemClock.elapsedRealtime() - spokenAt; Log.i(TAG, "calling, " + ms + " ms after the last word");
         getPreferences(0).edit().putLong("took", ms).apply();
         try { placing = true; getSystemService(TelecomManager.class).placeCall(Uri.fromParts("tel", o.number, null), new Bundle()); return true; }
-        catch (RuntimeException e) { placing = false; Log.e(TAG, "call", e); show("Call nahi lag saki"); say("Call nahi lag saki", null); return false; }
+        catch (RuntimeException e) { placing = false; Log.e(TAG, "call", e); show("Call nahi lag saki"); own("failed", null); return false; }
     }
 
     /* ---- saying who calls ---- */
@@ -171,7 +183,14 @@ public class MainActivity extends Activity {
     }
 
     /* ---- voice, touch, look ---- */
-    /** Speaks, then goes on. If there is no voice, or it hangs, it goes on all the same. */
+    private void own(String n, Runnable then) { play(Clips.own(this, n), then); }
+    private void name(String n, Runnable then) { short[] s = Clips.name(this, n); if (s == null) say(n, then); else play(s, then); }
+    private void play(short[] s, Runnable then) {
+        int me = turn; Runnable go = () -> { if (me == turn && then != null) then.run(); }; after = go; quiet(); Clips.busy(this);
+        try { track = Clips.track(s, AudioAttributes.USAGE_ASSISTANT); track.play(); Log.i(TAG, "app's voice, " + Clips.ms(s) + " ms"); ui.postDelayed(() -> { if (after == go) { quiet(); spoken(); } }, Clips.ms(s) + 120); }
+        catch (RuntimeException e) { Log.e(TAG, "sound", e); spoken(); }
+    }
+    /** The phone's own voice, for a name that is not ready yet. Speaks, then goes on. If there is no voice, or it hangs, it goes on all the same. */
     private void say(String s, Runnable then) {
         int me = turn; Runnable go = () -> { if (me == turn && then != null) then.run(); }; after = go;
         Bundle b = new Bundle();

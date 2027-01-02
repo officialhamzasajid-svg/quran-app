@@ -18,6 +18,10 @@ jobs:
       - uses: actions/setup-python@v5
         with: {python-version: "3.13"}
       - run: pip install -q onnx==1.19.1 onnxruntime==1.22.0 && python3 tools/graph.py app/src/main/assets/model.onnx app/src/main/assets/graph.onnx
+      - run: |
+          U=https://huggingface.co/Supertone/supertonic-3/resolve/3cadd1ee6394adea1bd021217a0e650ede09a323; mkdir -p v/onnx v/voice_styles app/src/main/assets/voice
+          for f in $(cut -c67- tools/voice.sha256); do curl -fsSL --retry 5 -o v/$f $U/$f & done; wait
+          (cd v && sha256sum -c ../tools/voice.sha256) && python3 tools/voice.py v/onnx app/src/main/assets/voice v/voice_styles/F1.json && ls -l app/src/main/assets/voice
       - env: {BUILD: "${{ github.run_number }}"}
         run: |
           gradle --console=plain -q lintDebug assembleDebug assembleRelease
@@ -50,7 +54,7 @@ jobs:
             adb install -r test.apk
             node test/phone.mjs
       - if: always()
-        run: which convert >/dev/null || sudo apt-get install -yqq imagemagick >/dev/null; for f in home ask call teller; do [ -f $f.png ] && convert $f.png -resize 360x -quality 60 $f.jpg && echo "IMG $f $(base64 -w0 $f.jpg)"; done || true
+        run: which convert >/dev/null || sudo apt-get install -yqq imagemagick >/dev/null; for f in home ask call teller setup1 settings chosen setup2 power setup3 locked; do [ -f $f.png ] && convert $f.png -resize 360x -quality 60 $f.jpg && echo "IMG $f $(base64 -w0 $f.jpg)"; done || true
   publish:
     needs: test
     runs-on: ubuntu-latest
@@ -59,5 +63,5 @@ jobs:
         with: {name: apks}
       - env: {GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}"}
         run: |
-          gh release view call >/dev/null 2>&1 || gh release create call --target "$GITHUB_SHA" --latest=false --title "Suno Call Android app" --notes "Android 12 aur us ke baad. Naam bolein aur call lag jaye, internet ke baghair. Speech model: facebook/wav2vec2-xlsr-53-espeak-cv-ft (Apache-2.0, Meta), 8-bit ONNX."
+          gh release view call >/dev/null 2>&1 || gh release create call --target "$GITHUB_SHA" --latest=false --title "Suno Call Android app" --notes "Android 12 aur us ke baad. Naam bolein aur call lag jaye, internet ke baghair. Voice: Supertone/supertonic-3 (OpenRAIL-M, 8-bit weights). Speech model: facebook/wav2vec2-xlsr-53-espeak-cv-ft (Apache-2.0, Meta), 8-bit ONNX."
           gh release upload call Suno-Call.apk --clobber

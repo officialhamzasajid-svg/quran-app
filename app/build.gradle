@@ -13,7 +13,7 @@ android {
     signingConfigs { hand { storeFile file('hand.jks'); storePassword 'sunocall'; keyAlias 'call'; keyPassword 'sunocall' } }
     buildTypes { release { signingConfig signingConfigs.hand }; debug { signingConfig signingConfigs.hand } }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
-    androidResources { noCompress += 'onnx' }
+    androidResources { noCompress += ['onnx', 'bin', 'pcm'] }
     splits { abi { enable true; reset(); include 'arm64-v8a', 'x86_64'; universalApk false } }
     lint { checkReleaseBuilds false; checkOnly 'NewApi'; fatal 'NewApi'; abortOnError true }   // nothing that Android 12 does not have
 }
