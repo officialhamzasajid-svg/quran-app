@@ -253,7 +253,7 @@ final class Matcher {
         int sounds;                                          // how much was said at all
         String digits = ""; double number = NEG;             // a number, if that is what was said, and how well it fits
         double fit = 99;                                     // as cost, for the number
-        boolean clear() { return !best.isEmpty() && (cost < .6 && margin > 1.5 || cost < .75 && margin > 6); }
+        boolean clear() { return !best.isEmpty() && (cost < .6 && margin > (few ? 1.5 : 2.5 + 4 * Math.max(0, cost - .1)) || cost < .75 && margin > 6); }
         boolean isNumber() { return digits.replace("+", "").length() >= 3 && fit < .8 && number > name() + 8; }
         /** The beginning of a number: people stop for breath between the digits. */
         boolean begun() { return isNumber() || digits.matches("[0+].*") && fit < .5 && number > name() + 5; }
