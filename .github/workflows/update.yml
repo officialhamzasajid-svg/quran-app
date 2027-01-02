@@ -2,7 +2,7 @@ name: Suno Call update
 on: {push: {branches: [claude/call-update]}}
 permissions: {contents: write, actions: read}
 concurrency: {group: call-update, cancel-in-progress: true}
-env: {NEW_RUN: "53301262051", OLD_RUN: "53177848684", VER: "9"}
+env: {NEW_RUN: "53308737056", OLD_RUN: "53301262051", VER: "11"}
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -20,7 +20,7 @@ jobs:
         with: {name: apks, run-id: "${{ env.OLD_RUN }}", github-token: "${{ github.token }}", path: old}
       - id: plan
         run: |
-          echo "93ed06e15affcfa5d51572a01e9e6a32af5af715a14911ca36483180976395c5  old/Suno-Call.apk" | sha256sum -c
+          echo "a9f241e4996acd744132423a7eadf16d7bc44cc99bcb83c7327ef15322851f8b  old/Suno-Call.apk" | sha256sum -c
           curl -fsSL --retry 5 -o released.apk https://github.com/officialhamzasajid-svg/quran-app/releases/download/call/Suno-Call.apk && cmp released.apk new/Suno-Call.apk && echo "RESULT the plan makes the released file"
           mkdir -p app/src/main/assets; python3 plan.py $VER new/Suno-Call.apk old/Suno-Call.apk app/src/main/assets
           echo "want=$(sha256sum new/Suno-Call.apk | cut -c1-64)" >> $GITHUB_OUTPUT

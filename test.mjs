@@ -9,7 +9,7 @@ const info=()=>{const d=sh("shell dumpsys package "+Q);return [d.match(/versionN
 for(const c of ["settings put global hide_error_dialogs 1","svc power stayon true","input keyevent KEYCODE_WAKEUP","wm dismiss-keyguard","svc wifi disable","svc data disable"])sh("shell "+c);
 console.log("RESULT old app",sh("install old.apk").trim().slice(-80));sh(`shell pm grant ${Q} android.permission.RECORD_AUDIO`);const was=info();
 console.log("RESULT this app",sh("install naam.apk").trim().slice(-80));sh(`shell am start -W -n ${A}/.MainActivity`);
-ok("says what it will do",!!await see(/nayi awaaz aur side button/));shot("first");await tap(/^Update karein$/);
+ok("says what it will do",!!await see(/bola hua number bhi/));shot("first");await tap(/^Update karein$/);
 const leave=process.env.LEAVE==="yes",re=/^Always allow$|Allow from this source|Allow permission/i,src=leave?await see(re,25):await tap(re,25);ok("asks for the permission"+(leave?", left as it is":""),!!src);await z(1200);shot("allow");sh("shell input keyevent 4");
 const t=Date.now();let up=null;
 for(let i=0;i<5&&!up;i++){const n=await see(/^Update$|^Only this time$|^Settings$|^Dobara koshish karein$/,i?30:60);if(!n)break;console.log("RESULT screen:",nodes().map(x=>x.t).join(" | ").slice(0,300));if(n.t==="Update"){up=n;break}shot("extra");sh(`shell input tap ${n.x} ${n.y}`);await z(1500);if(n.t==="Settings"){await tap(re,15);await z(800);sh("shell input keyevent 4");await z(1500)}}
@@ -18,7 +18,7 @@ ok("says it is done",!!await see(/Ho gaya/,120),"after s "+(Date.now()-t)/1000);
 const now=info(),path=sh("shell pm path "+Q).trim().replace("package:",""),sum=sh("shell sha256sum "+path).slice(0,64);
 ok("version and data kept",now[0]==="1."+process.env.VER&&now[1]===was[1],was+" -> "+now);ok("the very file that was released",sum===process.env.WANT,sum);
 ok("microphone permission kept",/RECORD_AUDIO: granted=true/.test(sh("shell dumpsys package "+Q)));
-sh(`shell am start -W -n ${Q}/.MainActivity`);ok("the app opens",!!await see(/Naam bolein|ijazat|allow|qadam/i,40));
+sh(`shell am start -W -n ${Q}/.MainActivity`);ok("the app opens",!!await see(/Naam ya number|ijazat|allow|qadam/i,40));
 sh("shell input keyevent 3");await z(1000);let n=null;for(const c of ["keyevent 284","swipe 540 1300 540 200 150","swipe 540 1500 540 300 400"]){sh("shell input "+c);await z(2500);n=await see(/^Suno Call$/,4);if(n)break}ok("new name among the apps",!!n,nodes().map(x=>x.t).filter(x=>/suno/i.test(x)).join(" | "));shot("apps");
 sh(`shell am start -n ${A}/.MainActivity`);await tap(/delete karein$/);ok("offers to remove itself",!!await see(/uninstall/i,15));await tap(/^OK$|^Uninstall$/,10);await z(3000);ok("removed itself",!sh("shell pm list packages "+A).includes(A));
 console.log("RESULT notes",sh("logcat -d -s SunoUpdate:V AndroidRuntime:E").split("\n").slice(-14).map(x=>x.slice(31,190)).join(" ; "));

@@ -53,7 +53,7 @@ public class MainActivity extends Activity {
         PackageInfo p = app();
         if (p == null) { go.setVisibility(View.GONE); tell("Is phone mein Suno Call nahi mili."); return; }
         if (p.getLongVersionCode() >= version()) { done(); return; }
-        tell("Suno Call mein nayi awaaz aur side button aa jayega. Internet ki zaroorat nahi."); button("Update karein", () -> start(false));
+        tell("Suno Call ab bola hua number bhi milayegi. Internet ki zaroorat nahi."); button("Update karein", () -> start(false));
     }
     private void done() {
         tell("Ho gaya. Suno Call nayi ho gayi. Pehle Suno Call kholein, phir yeh chhoti app delete kar dein.");
