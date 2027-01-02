@@ -364,7 +364,7 @@ const NO_MIC=droid?"Mic ki ijazat nahi mili. Phone ki Settings mein Quran app ko
 const KEYBOARD="Is ke bajaye Search khol kar Arabic keyboard ka mic istemal karein.";
 const session=t=>{try{if(navigator.audioSession)navigator.audioSession.type=t}catch{}};
 session("playback");
-// Without internet the phone does the listening itself (voice/worker.js). Both big files it needs
+// Without internet the phone does the listening itself (voice/listen.js). Both big files it needs
 // are fetched once, in the background, and stay in their own cache across updates of the app.
 const VOICE=[["voice/ort.wasm",14848852],["voice/model.onnx",18850806]];
 let voiceHere=!!droid,voiceBusy=false,voicePc=0,voiceWhy="";
@@ -418,48 +418,87 @@ function quietDown(){
   wanted=false;turns++;audio.pause();audio.removeAttribute("src");audio.load();show();
   session("play-and-record");$("msg").textContent="";$("mic").classList.add("on");
 }
+// One worker with the offline mic's model in it stays ready: opening it for every recitation cost seconds.
+let ready=null,heardTurn=0;
+const mind=()=>ready??=new Worker("voice/listen.js",{type:"module"});
+const mindless=()=>{ready?.terminate();ready=null};
+// Sure enough of one single verse to begin while the reciter is still reading.
+const certain=(f,times)=>f?.type==="go"&&!!f.text&&f.sure.gap>=Math.max(2.9,f.sure.n*.15)&&(f.sure.n>=8&&f.sure.err<=.15||f.sure.n>=14&&f.sure.err<=.25&&times>1);
+// The likely verse is fetched before the decision, so it can start without a wait.
+function soon(s,a){
+  for(const u of a===1&&opens(s)?[url(1,1),url(s,a)]:[url(s,a)])if(!cache.has(u)){
+    const e={stop:new AbortController(),blob:null};cache.set(u,e);
+    getVerse(u,e.stop.signal).then(b=>{if(cache.get(u)===e)e.blob=URL.createObjectURL(b)}).catch(()=>{if(cache.get(u)===e)cache.delete(u)});
+  }
+}
+if(droid)setTimeout(()=>{mind();quranReady.then(q=>Search.find("",q)).catch(()=>{})},1500);
 // "called": the listener called (see "Suno Quran" below). The sound then comes from the microphone that is
 // already open, and if nothing is found the recitation goes on from where it was.
 function listenHere(called){
   if(!voiceHere)return say(voiceBusy?`Offline mic abhi download ho raha hai, ${voicePc} percent. Thori der baad koshish karein.`:"Offline mic abhi download nahi hua. Aik dafa internet ke sath app khol kar rakhein.");
   quietDown();
-  // Both are made inside the tap, or Safari keeps them silent.
-  const ctx=called?null:new AudioContext(),hz=ctx?ctx.sampleRate:16000,ears=new Worker("voice/worker.js",{type:"module"}),parts=[];
+  // Made inside the tap, or Safari keeps it silent.
+  const ctx=called?null:new AudioContext(),hz=ctx?ctx.sampleRate:16000,ears=mind(),parts=[];
   ctx?.resume().catch(()=>{});
   let stream,node,over=false,done=false,floor=1,peak=0,spoke=0,last=0,time=0;
+  let busy=false,sent=0,idea=null,key="",times=0;    // what has been made of the recitation so far, while it goes on
   const close=()=>{over=true;clearTimeout(limit);stream?.getTracks().forEach(t=>t.stop());if(node)node.onaudioprocess=null;ctx?.close().catch(()=>{});if(called)droid.hear(false)};
-  const finish=()=>{if(done)return;done=true;if(!over)close();ears.terminate();rec=null;$("mic").classList.remove("on");session("playback")};
+  const finish=()=>{if(done)return;done=true;if(!over)close();ears.onmessage=ears.onerror=null;rec=null;$("mic").classList.remove("on");session("playback")};
   const fail=t=>{if(!done){finish();called?called.back(t):say(t)}};
-  async function stop(){
-    if(over)return;close();
-    if(spoke<.4)return fail(time&&peak>.0005?"Awaaz bohat kam thi. Phone ke qareeb ho kar thori lambi ayat parhein.":"Mic tak awaaz nahi pahunchi. Dobara koshish karein.");
+  const broken=t=>{mindless();fail(t)};
+  const settle=t=>{finish();$("q").value=t;if(droid)search(t,true,called);else setTimeout(()=>search(t,true,called),250)};
+  async function think(){
+    busy=true;sent=time;
     const all=new Float32Array(parts.length*parts[0].length);parts.forEach((p,i)=>all.set(p,i*p.length));
-    if(called)return ears.postMessage(all,[all.buffer]);
+    if(called)return ears.postMessage({id:ears.turn=++heardTurn,wave:all},[all.buffer]);
     try{
       const o=new OfflineAudioContext(1,Math.ceil(all.length*16000/hz),16000),b=o.createBuffer(1,all.length,hz),n=o.createBufferSource();
       b.copyToChannel(all,0);n.buffer=b;n.connect(o.destination);n.start();
       const w=(await o.startRendering()).getChannelData(0).slice();
-      if(!done)ears.postMessage(w,[w.buffer]);
-    }catch{fail("Awaaz samajhne mein masla hua. Dobara koshish karein.")}
+      if(!done)ears.postMessage({id:ears.turn=++heardTurn,wave:w},[w.buffer]);
+    }catch{broken("Awaaz samajhne mein masla hua. Dobara koshish karein.")}
+  }
+  // No more is listened to: what has been heard decides.
+  function stop(){
+    if(over)return;close();
+    if(!parts.length||spoke<.4&&!words())return fail(time&&peak>.0005?"Awaaz bohat kam thi. Phone ke qareeb ho kar thori lambi ayat parhein.":"Mic tak awaaz nahi pahunchi. Dobara koshish karein.");
+    if(!busy){if(idea&&idea.at>=last)end();else think()}
+  }
+  // Silence often comes out as a letter or two; that is not yet a recitation.
+  const words=()=>(idea?.t||"").length>=6;
+  const end=()=>idea.t?settle(idea.t):fail("Awaaz aayi, magar alfaaz samajh nahi aaye. Dobara thori lambi ayat parhein.");
+  // A verse found only once in the Quran starts at once, even in the middle of the reading. One that could be
+  // several waits for more words or a pause. The words themselves tell a pause too: in a noisy room the sound never stops.
+  function judge(){
+    if(done||over||!idea?.t)return;
+    const f=idea.r,n=f?.sure?.n||0,clear=f?.type==="go"&&f.sure?.gap>=1.9,quiet=spoke>=.8&&idea.at>=last-.05?time-last:0,same=idea.at-idea.since;
+    if(certain(f,times)||n>=6&&(clear?quiet>=.6||same>=1.2:quiet>=1.2||same>=2)||quiet>=1.8||same>=2.6&&words())settle(idea.t);
   }
   ears.onmessage=e=>{
-    if(done)return;
-    const t=e.data.text;
-    if(e.data.error!==undefined)return fail("Awaaz samajhne mein masla hua. Dobara koshish karein.");
-    if(!t)return fail("Awaaz aayi, magar alfaaz samajh nahi aaye. Dobara thori lambi ayat parhein.");
-    finish();$("q").value=t;setTimeout(()=>search(t,true,called),250);
+    if(done||e.data.id!==ears.turn)return;
+    busy=false;
+    if(e.data.error!==undefined)return broken("Awaaz samajhne mein masla hua. Dobara koshish karein.");
+    const t=e.data.text,f=t&&quran?Search.find(t,quran):null,k=f?.type==="go"&&f.text?f.s+":"+f.a:"";
+    idea={t,at:sent,since:idea?.t===t?idea.since:sent,r:f};times=k&&k===key?times+1:1;
+    if(k&&k!==key&&f.sure.n>=6)soon(f.s,f.a);
+    key=k;
+    if(over)return sent>=last-.05?end():think();
+    judge();
   };
-  ears.onerror=()=>fail("Awaaz samajhne mein masla hua. App dobara khol kar koshish karein.");
-  const limit=setTimeout(stop,20000);
+  ears.onerror=()=>broken("Awaaz samajhne mein masla hua. App dobara khol kar koshish karein.");
+  const limit=setTimeout(stop,15000);
   const take=x=>{
     if(over)return;
     const d=x.length/hz;parts.push(x);time+=d;
     const v=Math.sqrt(x.reduce((p,y)=>p+y*y,0)/x.length);
     if(time>.3){                     // the first moment is often a click or digital silence
       floor=Math.min(floor*1.01,Math.max(v,1e-5));peak=Math.max(peak*.995,v);
-      if(v>Math.max(.003,floor*2.5,peak*.12)){spoke+=d;last=time}
+      if(v>Math.max(.003,Math.min(floor*2.5,peak*.25),peak*.12)){   // a long drawn vowel is steady, yet no silence
+       spoke+=d;last=time}
     }
-    if(spoke>=.8&&time-last>1.8||spoke<.4&&time>(called?8:12))stop();
+    if(!busy&&time>=.8&&time-sent>=.3)think();
+    judge();
+    if(!over&&spoke<.4&&!words()&&time>(called?8:12))stop();
   };
   rec={stop,cancel:finish,take:called&&take};
   if(called)return droid.hear(true);
@@ -559,7 +598,9 @@ function listen(){
     r.onsoundstart=r.onspeechstart=()=>sound=true;
     r.onresult=e=>{
       sound=true;heard=(kept+" "+[...e.results].map(x=>x[0].transcript).join(" ")).trim();
-      clearTimeout(quiet);quiet=setTimeout(stop,1800);
+      const f=quran?Search.find(heard,quran):null;
+      if(certain(f,1)){const t=heard;finish();r.onend=null;try{r.abort()}catch{}$("q").value=t;return setTimeout(()=>search(t,true),droid?0:250)}
+      clearTimeout(quiet);quiet=setTimeout(stop,f?.text&&f.sure.n>=6?700:1800);
     };
     r.onerror=e=>err=e.error;
     r.onend=()=>{

@@ -59,9 +59,12 @@ const Search=(()=>{
     let q=skel(f);
     if(q.length<3)return[];
     const {all,tri}=idx,hits=[],seen=new Set();
+    // For deciding while the reciter is still reading: how many letters there are to go by (none when it
+    // is only the opening words so far), how far off they are, and by how many letters the next best verse is worse.
+    const sure={n:/^(ا?عوذ|بسم)/.test(f)?0:q.length,err:0,gap:q.length};
     const add=(pos,err)=>{const v=begins(pos,q.length);if(!seen.has(v)){seen.add(v);hits.push({v,err})}};
     for(let p=all.indexOf(q);p>=0;p=all.indexOf(q,p+1))add(p,0);
-    if(!hits.length&&q.length>=6){
+    if(q.length>=6&&hits.length<2){
       const votes=new Map();
       for(let i=0;i+3<=q.length;i++)for(const p of tri.get(q.substr(i,3))||[]){const b=(p-i)>>3;votes.set(b,(votes.get(b)||0)+1)}
       const top=[...votes].map(([b,n])=>[b,n+(votes.get(b+1)||0)]).sort((x,y)=>y[1]-x[1]).slice(0,40);
@@ -78,9 +81,10 @@ const Search=(()=>{
       }
       found.sort((x,y)=>x[0]-y[0]);
       const best=found[0];
-      if(best&&best[0]<=.4)for(const f of found)if(f[0]<=best[0]+.03)add(f[1],f[0]);
+      if(!hits.length&&best&&best[0]<=.4)for(const f of found)if(f[0]<=best[0]+.03)add(f[1],f[0]);
+      if(hits.length&&best){sure.err=best[0];const next=found.find(f=>!seen.has(begins(f[1],q.length)));if(next)sure.gap=(next[0]-best[0])*q.length}
     }
-    return hits.map(h=>({s:idx.ref[h.v][0],a:idx.ref[h.v][1]}));
+    return Object.assign(hits.map(h=>({s:idx.ref[h.v][0],a:idx.ref[h.v][1]})),{sure});
   }
 
   const go=(s,a)=>s<1||s>114?{type:"bad",why:"Surah number 1 se 114 tak hota hai."}
@@ -106,8 +110,8 @@ const Search=(()=>{
     if(n.length>1)return{type:"list",items:n.map(s=>({s,a:Math.min(nums[0]||1,COUNTS[s-1])}))};
     if(isAr(t)){
       const h=byText(t.replace(/\d+/g," "));
-      if(h.length===1)return{type:"go",...h[0],text:true};
-      if(h.length)return{type:"list",items:h};
+      if(h.length===1)return{type:"go",...h[0],text:true,sure:h.sure};
+      if(h.length)return{type:"list",items:h,sure:h.sure};
     }
     return{type:"none"};
   }
